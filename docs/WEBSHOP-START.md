@@ -1,6 +1,6 @@
 # WEBSHOP-START — inventaris fase 1 (read-only)
 
-Stand: 1 december 2026 · bron: overdracht "Medusa-overdracht RC Choice" + code in `rc-medusa` en `rc-storefront` (branch `main`, commits `632c70d` en `3a65017`).
+Stand: 1 december 2026 · bron: overdracht "Medusa-overdracht RC Choice" + code in `rc-medusa` en `rc-storefront` (default branch, commits `632c70d` en `3a65017`).
 Alleen gelezen en gedocumenteerd: geen code, data, instellingen of externe systemen gewijzigd. Geen secrets in dit document.
 
 Legenda: ✅ gecontroleerd in code · ⚠️ aanname / niet te controleren vanuit deze omgeving · ❌ ontbreekt
