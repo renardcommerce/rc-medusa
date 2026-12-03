@@ -325,7 +325,7 @@ Standaard-rollback: GitHub → gemergde PR → **Revert** → nieuwe PR mergen �
 
 | Stap | Actie | Check | Rollback |
 |---|---|---|---|
-| 1 | Merge **#9** (CI) — na Actions aan | CI-run groen op master | Revert |
+| 1 | Merge **#9** (CI + fix Test CLI npm) | CI-run groen op master; daarna master in de andere PR-branches mergen → hun CI draait | Revert |
 | 2 | Merge **#12** (Mollie + Redis) → deploy backend | B + Coolify-log: geen error, `pp_mollie_ideal` geladen. S en C ongewijzigd | Revert, of `MOLLIE_API_KEY` leeg + redeploy |
 | 3 | Merge storefront **#36** → deploy storefront | S + C: betaalstap toont "Online betalen is … nog niet beschikbaar", geen testbetaling | Vorige deployment in Coolify |
 | 4 | Admin: Mollie aan de regio koppelen (zie 13.4) | C: iDEAL + Bancontact zichtbaar → testbetaling in Mollie-testmodus → order in admin "Betaald" | Providers weer uitvinken (Save) |
@@ -342,7 +342,7 @@ Sluit #5 en #6 na stap 2 (vervangen door #12).
 
 ### 13.5 NODIG VAN RENARD (gesorteerd)
 **Kan NU (verandert niets live):**
-1. GitHub `rc-medusa` → **Settings** → **Actions** → **General** → "Allow all actions and reusable workflows" → **Save**.
+1. ~~GitHub Actions aanzetten~~ — staat aan (03-12). #9 is groen (CI + Test CLI yarn/npm/pnpm). Andere PR's krijgen de werkende CI pas na merge van #9 (daarna master in die branches mergen).
 2. Mollie: Dashboard → **Developers** → **API keys** → test-key kopiëren → als `MOLLIE_API_KEY` in Coolify backend (niet deployen).
 3. Resend: **Domains** → **Add Domain** → `rcchoice.nl`, regio EU (Ireland) → de getoonde DNS-records doorgeven (DNS = jouw akkoord) → wachten op "Verified" → **API Keys** → Create (Sending access, domein rcchoice.nl) → `RESEND_API_KEY` in Coolify backend.
 4. Coolify backend: bestaat `REDIS_URL` al en wijst die naar een draaiende Redis? Zet `MEDUSA_REDIS_MODULES=false`.
