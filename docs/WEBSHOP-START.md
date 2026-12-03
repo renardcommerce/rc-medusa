@@ -59,6 +59,8 @@ Legenda: ✅ gecontroleerd in code · ⚠️ aanname / niet te controleren vanui
 
 ## 3. EAN-mapping startassortiment (7 EAN's)
 
+> **Bijgewerkt 03-12-2026: alle 7 gevonden in de live catalogus — zie §8.** Onderstaande tabel is de stand van fase 1 (alleen repo).
+
 Gezocht in beide repos op alle 7 EAN's, titels en handles. **Geen enkele EAN staat in de code**; product-/variant-ID's zitten alleen in de productie-DB (niet bereikbaar). EAN 8720648987915 bewust niet meegenomen.
 
 | # | EAN | Artikel (overdracht) | Prijs | Vrij E-Freight* | Medusa product/variant-ID | Status |
@@ -146,3 +148,93 @@ Vereisten in Medusa: Redis event bus + workflow engine (events niet in-memory), 
 3. CAT8 plat 1/2/3 m: één product met varianten, of per lengte (zoals de rest van de shop)?
 4. Betaling: Stripe (zoals storefront verwacht) of iets anders? Is er al een account?
 5. Is E-Freight in ChannelDock als fulfilment gekoppeld, en kan ChannelDock een "eigen webshop/API"-kanaal toevoegen (extra kosten per kanaal)?
+
+---
+
+# FASE 1b — 100%-audit live (03-12-2026, read-only)
+
+**Methode.** Er is geen browserpaneel in deze cloudsessie en de computer RENARD kan niet gekoppeld worden. Daarom heb ik een persoonlijke cloudomgeving **"RC Webshop"** aangemaakt die alleen `shop.rcchoice.nl`, `api.rcchoice.nl` en `cdn.rcchoice.nl` doorlaat (met akkoord via de goedkeuringsprompt). Daarna heb ik alleen gelezen: publieke pagina's via curl en headless Chromium (desktop 1366 px en mobiel 375 px). Catalogusdata komt uit de door de storefront gerenderde productpagina's (Next RSC-payload). De publishable key staat níet in de client-JS: de storefront haalt alles server-side op. Medusa-admin heb ik niet bekeken (zonder browserpaneel kan Renard niet inloggen), dus alles wat alleen in de admin zichtbaar is, staat hieronder als ⚪.
+Bijwerking: de checkouttests hebben 3 anonieme winkelwagens aangemaakt (testadres, `audit-test@example.com`). Er is **niets besteld**.
+Bewijs: `docs/audit-2026-12-03/` (screenshots + `catalogus-166.csv` met alle 166 product- en variant-ID's).
+
+Artefact van de testomgeving (geen fout van de shop): Chromium in de cloud kreeg 404 op chunks met `[countryCode]` in het pad, terwijl curl op exact dezelfde URL 200 kreeg. Die chunks heb ik via curl aan de browser geleverd. `js.stripe.com` is in de cloudomgeving geblokkeerd en daarom gestubd. Dat het artefact niet ook bij echte bezoekers optreedt, is ⚪ niet 100 % bewezen. Advies: 1× handmatig openen in een gewone browser.
+
+## 8. EAN-mapping 7 start-EAN's (live, gevonden ✅)
+
+EAN = SKU = barcode bij alle 7 (en bij alle 166). Elk product heeft precies 1 variant ("Standaard", optie "Uitvoering"). CAT8 plat is niet geherstructureerd.
+
+| EAN | product_id | variant_id | handle | prijs live | gewicht | afm. | foto's (map) | manage_inventory |
+|---|---|---|---|---:|---:|---|---|---|
+| 8720648987786 | prod_01M1EZA66NERWQ6V0N2TQSNBNK | variant_01M1EZA6H13N2CCWEXP8V719DP | mini-displayport-naar-hdmi-adapter-kabel-4k-30hz-mini-dp-male-naar-hdmi-female | € 21,45 | 33 g | – | 8 (eigen) | false |
+| 8720648987946 | prod_01M1EZA66P94YZ87J9DX09JM22 | variant_01M1EZA6H4DH45JPGCPTFSNXW1 | displayport-naar-hdmi-adapter-4k-60hz-dp-male-naar-hdmi-female-compact | € 12,95 | 25 g | – | 8 (eigen) | false |
+| 8720648987823 | prod_01M1EZA66KMQ6B4ZH2K03B5SKV | variant_01M1EZA6GVKM9KY1A8XCC06VH9 | displayport-naar-hdmi-kabel-4k-60hz-1-8-meter-dp-male-naar-hdmi-male | € 15,95 | 78 g | – | 8 (eigen) | false |
+| 8721042980212 | prod_01M1EZA66KSCX6801MW63PW7EM | variant_01M1EZA6GVJ49FTB9B7VA3C1M8 | internetkabel-cat6-ethernet-netwerk-tot-1000mbps-rj45-platte-utp-kabel-zwart-2-meter | **€ 14,95** | 42 g | – | 8 (map 8720648987403) | false |
+| 8721042980458 | prod_01M1EZA66KFE1312Y11ASY2QDR | variant_01M1EZA6GVFTTKFHEY9SE354HK | internetkabel-cat8-ethernet-netwerk-tot-40gbps-rj45-platte-utp-kabel-zwart-1-meter | € 17,95 | 28 g | – | 8 (map 8721042980441) | false |
+| 8721042980472 | prod_01M1EZA66JRCYJAXD10R43QDV5 | variant_01M1EZA6GRY45JD95FA90S0ATJ | internetkabel-cat8-ethernet-netwerk-tot-40gbps-rj45-platte-utp-kabel-zwart-2-meter | € 21,95 | 78 g | – | 8 (map 8721042980441) | false |
+| 8721042980489 | prod_01M1EZA66K3PM8KNMC47M6988S | variant_01M1EZA6GWXNN91283M5T2CRFE | internetkabel-cat8-ethernet-netwerk-tot-40gbps-rj45-platte-utp-kabel-zwart-3-meter | € 23,95 | 128 g | – | 8 (map 8721042980441) | false |
+
+- **30 Hz vs 60 Hz:** 87786 is de **4K 30Hz** *adapterkabel* (titel en EAN op de pagina bevestigd, screenshot `desktop-prod_minidp30.png`). De 60 Hz-variant is een apart product met een andere EAN. ✅
+- **Prijsafwijking 🔴:** CAT6 plat 2 m staat live op **€ 14,95**, in de overdracht op **€ 10,95**. De andere 6 prijzen komen overeen met de overdracht.
+- **Gewicht:** CAT8 1 m = 28 g, 2 m = 78 g, 3 m = 128 g. Het verschil 1→2 m is 50 g en 2→3 m ook 50 g, maar 1 m wijkt daarmee af van de lijn (verwacht ± 28→78?). Fysiek wegen bij E-Freight. ⚪
+- **Gedeelde foto's:** 4 van de 7 gebruiken de fotomap van een zuster-EAN uit dezelfde productfamilie. Dat is bedoeld (zie §9) en geen fout.
+- **Inventory item / stock location / voorraad:** ⚪ niet zichtbaar via de storefront (alleen via de admin). Wel bewezen: `manage_inventory = false` en `allow_backorder = false`. Medusa houdt dus géén voorraad bij voor deze varianten (zie oververkoop-guard).
+
+## 9. Audit tegen livegang-checklist
+
+✅ bewezen · 🔴 open · ⚪ niet controleerbaar vanuit deze sessie
+
+| # | Punt | Status | Bewijs / bevinding |
+|---|---|---|---|
+| 1 | Catalogus 166 producten | ✅ | 166 handles via `/nl/store?page=1..n`; categorieën Audio & Video 86 + USB 22 + Netwerk 58 = 166 (`desktop-home.png`) |
+| 2 | Foto's | ✅ | 163 producten met 8 foto's, 3 met 4 (DisplayPort→HDMI 4K 120Hz nylon 1/2/3 m). 516 unieke URL's op `cdn.rcchoice.nl`, alle **HTTP 200**. 101 producten delen een fotomap met een zuster-EAN uit dezelfde familie, 0 mismatches |
+| 3 | Productteksten | ✅ | Alle 166 hebben een beschrijving (1.089–6.927 tekens), subtitel "RC Choice", categorie en collectie |
+| 4 | Engelse resttekst (producten + UI) | ✅ | 0 echte hits in 166 beschrijvingen (1 vals-positief: "Plug-and-play") en in de gerenderde UI-teksten van 14 pagina's |
+| 5 | EAN = SKU = barcode | ✅ | 166/166 gelijk, 13 cijfers, geen dubbele SKU's |
+| 6 | Gewicht | ✅ | 166/166 gevuld (variant + product) |
+| 7 | Afmetingen (l/b/h) | 🔴 | 0/166 gevuld. Kan nodig zijn voor vervoerder/E-Freight |
+| 8 | Prijzen | ✅/🔴 | Alle 166 in EUR, geen prijslijsten/acties. CAT6 2 m wijkt af van de overdracht (zie §8) |
+| 9 | Voorraadbeheer + oververkoop-guard | 🔴 | `manage_inventory=false` bij 166/166 → Medusa reserveert/controleert geen voorraad. Winkelwagen accepteert 10 stuks zonder check (`cart-qty10.png`) |
+| 10 | Voorraadlocatie E-Freight in Medusa | ⚪ | Alleen via admin te zien |
+| 11 | Staffelkorting in Medusa | 🔴 | Niet actief: 2/4/8/10× CAT8 1 m = € 35,90 / 71,80 / 143,60 / 179,50 = exact aantal × € 17,95. Blok op de productpagina staat (terecht) uit |
+| 12 | Checkout NL tot betaalstap | ✅ | Adres → "Standaard verzending (NL & BE)" € 6,95 onder € 20 → totaal € 21,90, btw € 3,80 (21 %) (`checkout-nl-4payment.png`) |
+| 13 | Checkout BE tot betaalstap | ✅ | € 21,95 → verzending € 0,00 ("Je krijgt gratis verzending"), btw € 3,81 (`checkout-be-3delivery.png`) |
+| 14 | Landen checkout | ✅ | Alleen België en Nederland |
+| 15 | Betaalprovider | 🔴 | Enige optie in NL en BE: **"Handmatige betaling (test)"** (`pp_system_default`). Hiermee kan iedereen een order plaatsen zónder te betalen. De storefront laadt wel `js.stripe.com`, dus er is een Stripe-key in de build gezet. Backend: geen Stripe- of Mollie-module in `medusa-config.ts`. Plan = Mollie → nieuwe provider-module in de backend + betaalcomponent/mapping in de storefront (nu alleen Stripe/iDEAL/Bancontact-iconen) |
+| 16 | Mails / Resend | 🔴 | Backend: geen notificatie-module. Gekoppeld Resend-account: **0 domeinen, 0 verzonden mails**. AV belooft "bevestiging per e-mail" en de FAQ "bericht zodra je pakket onderweg is": nu niet waargemaakt |
+| 17 | Juridische pagina's | 🔴 | Alle 6 (FAQ, contact, verzending, retour, AV, privacybeleid) laden (200), maar met het label "CONCEPT – NOG JURIDISCH TE CONTROLEREN" |
+| 18 | Bedrijfsgegevens | ✅ | KvK 80198961, btw NL003405536B18, adres Fochteloo, e-mail, telefoon op contact en AV |
+| 19 | Retouradres E-Freight (Vanadiumweg 13, 3812 PX Amersfoort) | 🔴 | Komt nergens voor. De retourpagina zegt "terug naar het adres dat wij je … doorgeven". In de code staat `RETURN_ADDRESS = "[RETOURADRES nog te bevestigen]"` (`desktop-retour.png`) |
+| 20 | Levertijd | ⚪ | "2 tot 4 werkdagen" staat consistent op 4 plekken; of dit haalbaar is via E-Freight is onbekend |
+| 21 | SEO achter vlag | ✅ | `x-robots-tag: noindex, nofollow`, robots.txt `Disallow: /`, sitemap.xml leeg (0 URL's). Canonicals aanwezig |
+| 22 | Redis event bus / workflow engine | 🔴 | Niet geconfigureerd in `medusa-config.ts` (alleen `redisUrl`). Live config ⚪ |
+| 23 | Secrets-fallback `supersecret` | ⚪ | Alleen via Coolify-env te zien |
+| 24 | CI | ✅/🔴 | Storefront: CI op PR's, laatste 5 runs groen (t/m 17-10). rc-medusa: **0 workflow-runs** ooit (template-workflows op `master`) |
+| 25 | Monitoring | 🔴 | Geen Sentry/uptime/logging gevonden in beide repos. `/health` geeft 200 (handmatig getest) |
+| 26 | Mobiel 375 px | ✅ | 14 pagina's zonder horizontale overflow. Sticky koopbalk op de productpagina (`m375-prod_cat8_2m.png`, `m375-home.png`, `m375-cart.png`) |
+| 27 | Desktop 1366 px | ✅ | 14 pagina's renderen, 0 foutpagina's. 404 netjes in NL |
+| 28 | Medusa-admin (/app) | ⚪ | Bereikbaar (200), niet ingelogd |
+| 29 | ChannelDock/E-Freight-koppeling | 🔴 | Bestaat niet (zie §4) |
+| 30 | Winkelwagen-btw vóór adres | ⚪ | Winkelwagen toont "Waarvan btw € 0,00" zolang er geen adres is (pas na het adres € 3,80). Cosmetisch, maar kan verwarren |
+
+## 10. Werkpakketten (voorstel, volgorde = eerst zonder fulfilment)
+
+| WP | Inhoud | Grootte | Afhankelijk van |
+|---|---|---|---|
+| **WP1 — Testbetaling dicht** | `pp_system_default` uit de regio NL/BE halen of de shop tot livegang achter een wachtwoord/onderhoudspagina zetten. Hoogste risico: gratis bestellen nu mogelijk | S | akkoord Renard (admin-instelling) |
+| **WP2 — Mollie** | Mollie-provider-module in de backend (`medusa-config.ts`) + iDEAL/Bancontact/kaart in de storefront (constants + betaalknop), testmodus eerst | M | Mollie-account + `MOLLIE_API_KEY` (test) |
+| **WP3 — Mails** | Resend: domein `rcchoice.nl` verifiëren (DNS-records = akkoord Renard), notificatie-module + templates orderbevestiging en verzendbevestiging | M | DNS-akkoord, `RESEND_API_KEY` |
+| **WP4 — Juridisch & content** | Retouradres E-Freight invullen, concepttekst laten controleren, CONCEPT-label uit, levertijd bevestigen | S | Renard / jurist |
+| **WP5 — Prijzen & data** | CAT6 2 m prijs beslissen (€ 14,95 vs € 10,95); afmetingen invullen (min. 7 start-EAN's); gewicht CAT8 1 m checken | S | Renard |
+| **WP6 — Staffelkorting** | Promotie(s) 2/4/8 stuks −4/8/12 % in Medusa, daarna vlag `NEXT_PUBLIC_SHOW_TIER_DISCOUNT=true` | S | akkoord marge |
+| **WP7 — Infra** | Redis event bus + workflow engine, secrets controleren, CI rc-medusa (build + health), uptime/foutmonitoring | M | Coolify-toegang (akkoord) |
+| **WP8 — Voorraad** | Voorraadlocatie "E-Freight", `manage_inventory=true` voor de 7 start-EAN's, voorraad = vrije E-Freight-voorraad | S | actuele E-Freight-stand |
+| **WP9 — ChannelDock-koppeling** | Order → CD, tracking/voorraad terug, idempotent (zie §4), met testplan | L | CD API-key/secret/webhook-secret, bevestiging E-Freight-koppeling in CD |
+| **WP10 — Go-live** | Testorder end-to-end, SEO-vlaggen aan, eerst alleen de 7 EAN's verkoopbaar | S | alles hierboven |
+
+WP1–WP6 kunnen zonder fulfilment. WP8 en WP9 hebben E-Freight/ChannelDock nodig.
+
+## 11. Open punten voor Renard
+1. **WP1 nu?** Mag de testbetaling uit de regio (of een wachtwoord op de shop) voordat iemand gratis bestelt?
+2. CAT6 plat 2 m: € 14,95 (live) of € 10,95 (overdracht)?
+3. Moeten alleen de 7 start-EAN's bij livegang bestelbaar zijn, of alle 166 (zonder voorraadbeheer = oververkooprisico)?
+4. Medusa-admin bekijken: kan dat vanaf je eigen computer (browserpaneel in de desktop-app), of zal ik in de cloud met jou een andere route opzetten?
