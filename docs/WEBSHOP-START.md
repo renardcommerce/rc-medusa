@@ -273,3 +273,84 @@ Bestaande MX/SPF op het hoofddomein blijven ongemoeid (records zitten op subdome
 ### Env-variabelen (Coolify, namen — geen waarden in repo)
 Backend: `MOLLIE_API_KEY`, `MEDUSA_BACKEND_URL`, `STOREFRONT_URL`, `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`, `REDIS_URL` (+ `MEDUSA_REDIS_MODULES=false` als noodschakelaar).
 Storefront: `NEXT_PUBLIC_SHOW_TEST_PAYMENT=false`, `NEXT_PUBLIC_SHOW_TIER_DISCOUNT` (pas na staffeltest), `NEXT_PUBLIC_STRIPE_KEY` kan weg.
+
+## 13. Merge- en deployplan (opgesteld 03-12-2026 — niets gemerged/gedeployed)
+
+### Besluiten Renard (03-12)
+- CAT6 plat 2 m = **€ 14,95** (live is juist, niets wijzigen).
+- "p/a E-Freight" op retouradres = akkoord (#38 ongewijzigd).
+- Livegang: **alle 166 zichtbaar, alleen bestelbaar met vrije E-Freight-voorraad**, start met de 7 EAN's → voorraadscript met `rest-op-nul` (#10).
+- WP1 bevestigd: regio Netherlands (NL+BE) Payment Providers "–".
+
+### 13.1 Start de backend veilig zónder nieuwe env-variabelen? (lokaal getest)
+Getest zoals de Dockerfile: `medusa build` → `db:migrate` → `medusa start`, verse database, alle backend-PR's samen (lokale integratiebranch).
+
+| PR | Zonder nieuwe vars | Bewijs |
+|---|---|---|
+| #12 Mollie + Redis (vervangt #5/#6) | ✅ Mollie uit, Redis-modules uit | /health 200, /app 200. **Fix:** Redis-modules nu opt-in (`MEDUSA_REDIS_MODULES=true` nodig), anders zouden ze vanzelf aangaan als `REDIS_URL` al in Coolify staat |
+| #7 Mails | ✅ geen notificatiemodule | echte testorder lokaal afgerond → log "Orderbevestiging overgeslagen", backend blijft 200 |
+| #8 Staffel, #10 Voorraad, #11 Afmetingen | ✅ alleen scripts, draaien niet vanzelf | build groen |
+| #9 CI | ✅ geen runtime-effect | – |
+| Storefront #36/#37/#38 | ✅ testbetaling verborgen tenzij vlag | build/specs groen. **Fix #36:** bij 0 betaalmethoden stond er een losse "0"; nu NL-melding "Online betalen is op dit moment nog niet beschikbaar" |
+
+Ook getest: dummy `MOLLIE_API_KEY` + `RESEND_API_KEY` → start, providers geladen. `MEDUSA_REDIS_MODULES=true` met bereikbare Redis → 4 modules verbonden.
+⚠️ `MEDUSA_REDIS_MODULES=true` met **onbereikbare** Redis → backend start **niet** (daarom opt-in en als laatste stap).
+Geen enkele PR bevat database-migraties → rollback = alleen code terugzetten.
+Conflicten opgelost: #7 bevat #12, storefront #37 bevat #36 → **die volgorde aanhouden**.
+Niet getest: echte Mollie-betaling en echte mail (hosts geblokkeerd in testomgeving), Coolify-healthcheck/rolling-deploy-instelling (geen toegang).
+
+### 13.2 Env-variabelen (eerst zetten; huidige code negeert ze, dus veilig vooraf)
+**Backend-service (api.rcchoice.nl):**
+| Naam | Voorbeeld (geen echte key) | Wanneer |
+|---|---|---|
+| `MOLLIE_API_KEY` | `test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` | vóór stap 2 (eerst test-, bij livegang `live_…`) |
+| `MEDUSA_BACKEND_URL` | `https://api.rcchoice.nl` | optioneel (dit is de default) |
+| `STOREFRONT_URL` | `https://shop.rcchoice.nl` | optioneel (default) |
+| `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxx` | vóór stap 5, pas als het domein in Resend "Verified" is |
+| `RESEND_FROM` | `RC CHOICE <bestellingen@rcchoice.nl>` | optioneel (default) |
+| `RESEND_REPLY_TO` | `service@renardcommerce.com` | optioneel (default) |
+| `REDIS_URL` | `redis://<redis-service>:6379` | bestaat mogelijk al — controleren |
+| `MEDUSA_REDIS_MODULES` | `false` → in stap 8 `true` | pas in stap 8 |
+
+**Storefront-service (shop.rcchoice.nl)** — `NEXT_PUBLIC_*` worden bij de build ingebakken → na wijzigen opnieuw deployen:
+| Naam | Waarde |
+|---|---|
+| `NEXT_PUBLIC_SHOW_TEST_PAYMENT` | `false` (of weglaten) |
+| `NEXT_PUBLIC_SHOW_TIER_DISCOUNT` | `false` tot stap 9 |
+| `NEXT_PUBLIC_STRIPE_KEY` | verwijderen (niet meer gebruikt) |
+
+### 13.3 Volgorde (één stap tegelijk; pas door bij groene check)
+Standaardchecks: **B** = `https://api.rcchoice.nl/health` geeft `OK` + `/app` laadt · **S** = `https://shop.rcchoice.nl/nl` 200 + productpagina laadt · **C** = product in winkelwagen → checkout → adres → verzending → betaalstap zichtbaar (**niet** afrekenen, behalve in stap 4).
+Standaard-rollback: GitHub → gemergde PR → **Revert** → nieuwe PR mergen → deploy; of in Coolify de vorige deployment opnieuw deployen. Geen migraties, dus geen database-rollback nodig.
+
+| Stap | Actie | Check | Rollback |
+|---|---|---|---|
+| 1 | Merge **#9** (CI) — na Actions aan | CI-run groen op master | Revert |
+| 2 | Merge **#12** (Mollie + Redis) → deploy backend | B + Coolify-log: geen error, `pp_mollie_ideal` geladen. S en C ongewijzigd | Revert, of `MOLLIE_API_KEY` leeg + redeploy |
+| 3 | Merge storefront **#36** → deploy storefront | S + C: betaalstap toont "Online betalen is … nog niet beschikbaar", geen testbetaling | Vorige deployment in Coolify |
+| 4 | Admin: Mollie aan de regio koppelen (zie 13.4) | C: iDEAL + Bancontact zichtbaar → testbetaling in Mollie-testmodus → order in admin "Betaald" | Providers weer uitvinken (Save) |
+| 5 | Merge **#7** (mails) → deploy backend | B + "Wachtwoord vergeten" voor eigen account → mail komt aan | `RESEND_API_KEY` leeg + redeploy (mails uit), of Revert |
+| 6 | Merge storefront **#37** → deploy | `/nl/wachtwoord-vergeten` 200, resetlink werkt | Vorige deployment |
+| 7 | Merge storefront **#38** → deploy | `/nl/content/retourneren` toont Vanadiumweg 13 | Vorige deployment |
+| 8 | Redis: `MEDUSA_REDIS_MODULES=true` → redeploy backend | B + log 4× "Connection to Redis … established" | `MEDUSA_REDIS_MODULES=false` + redeploy |
+| 9 | Merge **#8**, **#10**, **#11** (alleen scripts). Uitvoeren pas na akkoord: staffel dry-run → `apply` → testwinkelwagen 2/4/8 st → storefront-vlag `NEXT_PUBLIC_SHOW_TIER_DISCOUNT=true`. Voorraad: dry-run → `apply rest-op-nul` met verse E-Freight-CSV | per script dry-run-output eerst naar Renard | staffel: promoties op inactief in admin; voorraad: script opnieuw met oude stand |
+
+Sluit #5 en #6 na stap 2 (vervangen door #12).
+
+### 13.4 Admin-klikken Mollie (stap 4)
+`https://api.rcchoice.nl/app` → **Settings** → **Regions** → **Netherlands** → **⋯** → **Edit** → **Payment Providers**: kies `pp_mollie_ideal` en `pp_mollie_bancontact` (niet `pp_system_default`) → **Save**.
+
+### 13.5 NODIG VAN RENARD (gesorteerd)
+**Kan NU (verandert niets live):**
+1. GitHub `rc-medusa` → **Settings** → **Actions** → **General** → "Allow all actions and reusable workflows" → **Save**.
+2. Mollie: Dashboard → **Developers** → **API keys** → test-key kopiëren → als `MOLLIE_API_KEY` in Coolify backend (niet deployen).
+3. Resend: **Domains** → **Add Domain** → `rcchoice.nl`, regio EU (Ireland) → de getoonde DNS-records doorgeven (DNS = jouw akkoord) → wachten op "Verified" → **API Keys** → Create (Sending access, domein rcchoice.nl) → `RESEND_API_KEY` in Coolify backend.
+4. Coolify backend: bestaat `REDIS_URL` al en wijst die naar een draaiende Redis? Zet `MEDUSA_REDIS_MODULES=false`.
+5. Coolify storefront: `NEXT_PUBLIC_STRIPE_KEY` weghalen, `NEXT_PUBLIC_SHOW_TEST_PAYMENT=false`.
+6. Coolify: database-backup maken vóór stap 2 (voorzorg).
+
+**Na merge (in volgorde 13.3):**
+7. Merges #9 → #12 → sf #36 → admin Mollie (13.4) → #7 → sf #37 → sf #38.
+8. Stap 4: testbetaling in Mollie-testmodus doen.
+9. Stap 8: `MEDUSA_REDIS_MODULES=true`.
+10. Akkoord + E-Freight-CSV voor voorraad (`rest-op-nul`); akkoord staffel live; afmetingen-CSV.
