@@ -44,11 +44,12 @@ jobs:
       # Lockfile is yarn.lock (Yarn 4, meegeleverd in .yarn/releases).
       - run: node .yarn/releases/yarn-4.12.0.cjs install --immutable
 
-      - name: Typecheck
-        run: npx tsc --noEmit
-
       - name: Build (backend + admin)
         run: node .yarn/releases/yarn-4.12.0.cjs build
+
+      # Na de build: die genereert .medusa/types (nodig voor src/scripts/seed.ts).
+      - name: Typecheck
+        run: npx tsc --noEmit
 
       - name: Unit tests
         run: node .yarn/releases/yarn-4.12.0.cjs test:unit --passWithNoTests
