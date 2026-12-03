@@ -2,6 +2,81 @@ import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { rcAdminPwa } from "./rc-admin-pwa"
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
+// --- Betaling: Mollie (iDEAL + Bancontact) -------------------------------
+// Alleen actief als MOLLIE_API_KEY gezet is (test_… eerst, later live_…).
+// Zonder key draait de backend zoals voorheen (alleen pp_system_default).
+// Provider-id's in Medusa: pp_mollie_ideal en pp_mollie_bancontact.
+const MOLLIE_API_KEY = process.env.MOLLIE_API_KEY
+const BACKEND_URL = process.env.MEDUSA_BACKEND_URL || 'https://api.rcchoice.nl'
+const STOREFRONT_URL = process.env.STOREFRONT_URL || 'https://shop.rcchoice.nl'
+
+const mollieProvider = (id: string, method: string) => ({
+  resolve: './src/modules/mollie',
+  id,
+  options: {
+    apiKey: MOLLIE_API_KEY,
+    method,
+    providerId: id,
+    backendUrl: BACKEND_URL,
+    storefrontUrl: STOREFRONT_URL,
+    description: process.env.MOLLIE_DESCRIPTION || 'Bestelling RC CHOICE',
+  },
+})
+
+const paymentModule = MOLLIE_API_KEY
+  ? [
+      {
+        resolve: '@medusajs/medusa/payment',
+        options: {
+          providers: [
+            mollieProvider('ideal', 'ideal'),
+            mollieProvider('bancontact', 'bancontact'),
+          ],
+        },
+      },
+    ]
+  : []
+
+// --- Redis: event bus, cache, workflow engine en locking ------------------
+// Met REDIS_URL (rc-redis op het Coolify-netwerk) gebruiken deze modules
+// Redis, zodat events en workflows een herstart overleven en jobs niet
+// dubbel lopen. OPT-IN: alleen met REDIS_URL én MEDUSA_REDIS_MODULES=true.
+// Anders blijven de standaard in-memory modules actief (zoals nu): veilige
+// fallback, ook als REDIS_URL al in Coolify staat.
+const REDIS_URL = process.env.REDIS_URL
+const useRedisModules =
+  !!REDIS_URL && process.env.MEDUSA_REDIS_MODULES === 'true'
+
+const redisModules = useRedisModules
+  ? [
+      {
+        resolve: '@medusajs/medusa/event-bus-redis',
+        options: { redisUrl: REDIS_URL },
+      },
+      {
+        resolve: '@medusajs/medusa/cache-redis',
+        options: { redisUrl: REDIS_URL, ttl: 30 },
+      },
+      {
+        resolve: '@medusajs/medusa/workflow-engine-redis',
+        options: { redis: { redisUrl: REDIS_URL } },
+      },
+      {
+        resolve: '@medusajs/medusa/locking',
+        options: {
+          providers: [
+            {
+              resolve: '@medusajs/medusa/locking-redis',
+              id: 'locking-redis',
+              is_default: true,
+              options: { redisUrl: REDIS_URL },
+            },
+          ],
+        },
+      },
+    ]
+  : []
+
 // --- Mails: Resend --------------------------------------------------------
 // Alleen actief met RESEND_API_KEY. Afzender moet op een in Resend
 // geverifieerd domein staan (bv. bestellingen@rcchoice.nl).
@@ -46,5 +121,5 @@ module.exports = defineConfig({
   admin: {
     vite: () => ({ plugins: [rcAdminPwa()] }),
   },
-  modules: [...notificationModule],
+  modules: [...redisModules, ...paymentModule, ...notificationModule],
 })

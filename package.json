@@ -26,6 +26,7 @@
     "@medusajs/cli": "2.14.1",
     "@medusajs/framework": "2.14.1",
     "@medusajs/medusa": "2.14.1",
+    "@mollie/api-client": "^4.7.0",
     "resend": "^6.41.0"
   },
   "devDependencies": {

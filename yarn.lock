@@ -3802,6 +3802,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@mollie/api-client@npm:^4.7.0":
+  version: 4.7.0
+  resolution: "@mollie/api-client@npm:4.7.0"
+  dependencies:
+    "@types/node-fetch": "npm:^2.6.13"
+    node-fetch: "npm:^2.7.0"
+    ruply: "npm:^1.0.1"
+  checksum: 10c0/73faae0a6a3af7968d3c34bcc6b0c665fb890cf7d8d4cab9f3c79a8f245643c03c252ffac34fba47f8339dac04e95ee478175eb8abc97977874093ce0fb912a5
+  languageName: node
+  linkType: hard
+
 "@msgpackr-extract/msgpackr-extract-darwin-arm64@npm:3.0.3":
   version: 3.0.3
   resolution: "@msgpackr-extract/msgpackr-extract-darwin-arm64@npm:3.0.3"
@@ -9599,6 +9610,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/node-fetch@npm:^2.6.13":
+  version: 2.6.13
+  resolution: "@types/node-fetch@npm:2.6.13"
+  dependencies:
+    "@types/node": "npm:*"
+    form-data: "npm:^4.0.4"
+  checksum: 10c0/6313c89f62c50bd0513a6839cdff0a06727ac5495ccbb2eeda51bb2bbbc4f3c0a76c0393a491b7610af703d3d2deb6cf60e37e59c81ceeca803ffde745dbf309
+  languageName: node
+  linkType: hard
+
 "@types/node@npm:*, @types/node@npm:>=13.7.0, @types/node@npm:>=8.1.0":
   version: 24.10.1
   resolution: "@types/node@npm:24.10.1"
@@ -14018,6 +14039,7 @@ __metadata:
     "@medusajs/framework": "npm:2.14.1"
     "@medusajs/medusa": "npm:2.14.1"
     "@medusajs/test-utils": "npm:2.14.1"
+    "@mollie/api-client": "npm:^4.7.0"
     "@swc/core": "npm:^1.7.28"
     "@swc/jest": "npm:^0.2.36"
     "@types/jest": "npm:^29.5.13"
@@ -16175,6 +16197,13 @@ __metadata:
   dependencies:
     queue-microtask: "npm:^1.2.2"
   checksum: 10c0/200b5ab25b5b8b7113f9901bfe3afc347e19bb7475b267d55ad0eb86a62a46d77510cb0f232507c9e5d497ebda569a08a9867d0d14f57a82ad5564d991588b39
+  languageName: node
+  linkType: hard
+
+"ruply@npm:^1.0.1":
+  version: 1.0.1
+  resolution: "ruply@npm:1.0.1"
+  checksum: 10c0/1d7fba47584eeca336207a80321be36123072c1458e9747e991fe1c54971c9ca56dd67feddaac59008adcf79d8fa9867811bb6b84d68ebe01d7aa6c20c4d2f60
   languageName: node
   linkType: hard
 
