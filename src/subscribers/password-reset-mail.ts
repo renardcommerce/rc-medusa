@@ -1,0 +1,34 @@
+import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { MAILS_ENABLED, STOREFRONT_URL } from "../lib/mail-config"
+
+// Wachtwoord-reset voor klanten (storefront). Admin-gebruikers krijgen een
+// link naar de admin-resetpagina.
+export default async function passwordResetMail({
+  event: { data },
+  container,
+}: SubscriberArgs<{ entity_id: string; actor_type: string; token: string }>) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  if (!MAILS_ENABLED) {
+    logger.info("Wachtwoord-resetmail overgeslagen (RESEND_API_KEY ontbreekt)")
+    return
+  }
+  const email = data.entity_id
+  const token = encodeURIComponent(data.token)
+  const resetUrl =
+    data.actor_type === "customer"
+      ? `${STOREFRONT_URL}/nl/account/wachtwoord-herstellen?token=${token}&email=${encodeURIComponent(email)}`
+      : `${(process.env.MEDUSA_BACKEND_URL || "https://api.rcchoice.nl").replace(/\/+$/, "")}/app/reset-password?token=${token}&email=${encodeURIComponent(email)}`
+
+  const notification = container.resolve(Modules.NOTIFICATION)
+  await notification.createNotifications({
+    to: email,
+    channel: "email",
+    template: "password-reset",
+    trigger_type: "auth.password_reset",
+    resource_type: data.actor_type,
+    data: { reset_url: resetUrl },
+  })
+}
+
+export const config: SubscriberConfig = { event: "auth.password_reset" }

@@ -25,7 +25,8 @@
     "@medusajs/admin-sdk": "2.14.1",
     "@medusajs/cli": "2.14.1",
     "@medusajs/framework": "2.14.1",
-    "@medusajs/medusa": "2.14.1"
+    "@medusajs/medusa": "2.14.1",
+    "resend": "^6.41.0"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.14.1",
