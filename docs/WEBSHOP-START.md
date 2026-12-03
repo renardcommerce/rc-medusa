@@ -175,7 +175,7 @@ EAN = SKU = barcode bij alle 7 (en bij alle 166). Elk product heeft precies 1 va
 
 - **30 Hz vs 60 Hz:** 87786 is de **4K 30Hz** *adapterkabel* (titel en EAN op de pagina bevestigd, screenshot `desktop-prod_minidp30.png`). De 60 Hz-variant is een apart product met een andere EAN. ✅
 - **Prijsafwijking 🔴:** CAT6 plat 2 m staat live op **€ 14,95**, in de overdracht op **€ 10,95**. De andere 6 prijzen komen overeen met de overdracht.
-- **Gewicht:** CAT8 1 m = 28 g, 2 m = 78 g, 3 m = 128 g. Het verschil 1→2 m is 50 g en 2→3 m ook 50 g, maar 1 m wijkt daarmee af van de lijn (verwacht ± 28→78?). Fysiek wegen bij E-Freight. ⚪
+- **Gewicht:** CAT8 plat 1/2/3 m = 28/78/128 g (steeds +50 g per meter). Of dit het fysieke gewicht incl. verpakking is, is niet gecontroleerd ⚪.
 - **Gedeelde foto's:** 4 van de 7 gebruiken de fotomap van een zuster-EAN uit dezelfde productfamilie. Dat is bedoeld (zie §9) en geen fout.
 - **Inventory item / stock location / voorraad:** ⚪ niet zichtbaar via de storefront (alleen via de admin). Wel bewezen: `manage_inventory = false` en `allow_backorder = false`. Medusa houdt dus géén voorraad bij voor deze varianten (zie oververkoop-guard).
 
@@ -224,7 +224,7 @@ EAN = SKU = barcode bij alle 7 (en bij alle 166). Elk product heeft precies 1 va
 | **WP2 — Mollie** | Mollie-provider-module in de backend (`medusa-config.ts`) + iDEAL/Bancontact/kaart in de storefront (constants + betaalknop), testmodus eerst | M | Mollie-account + `MOLLIE_API_KEY` (test) |
 | **WP3 — Mails** | Resend: domein `rcchoice.nl` verifiëren (DNS-records = akkoord Renard), notificatie-module + templates orderbevestiging en verzendbevestiging | M | DNS-akkoord, `RESEND_API_KEY` |
 | **WP4 — Juridisch & content** | Retouradres E-Freight invullen, concepttekst laten controleren, CONCEPT-label uit, levertijd bevestigen | S | Renard / jurist |
-| **WP5 — Prijzen & data** | CAT6 2 m prijs beslissen (€ 14,95 vs € 10,95); afmetingen invullen (min. 7 start-EAN's); gewicht CAT8 1 m checken | S | Renard |
+| **WP5 — Prijzen & data** | CAT6 2 m prijs beslissen (€ 14,95 vs € 10,95); afmetingen invullen (min. 7 start-EAN's); gewichten incl. verpakking bevestigen | S | Renard |
 | **WP6 — Staffelkorting** | Promotie(s) 2/4/8 stuks −4/8/12 % in Medusa, daarna vlag `NEXT_PUBLIC_SHOW_TIER_DISCOUNT=true` | S | akkoord marge |
 | **WP7 — Infra** | Redis event bus + workflow engine, secrets controleren, CI rc-medusa (build + health), uptime/foutmonitoring | M | Coolify-toegang (akkoord) |
 | **WP8 — Voorraad** | Voorraadlocatie "E-Freight", `manage_inventory=true` voor de 7 start-EAN's, voorraad = vrije E-Freight-voorraad | S | actuele E-Freight-stand |
