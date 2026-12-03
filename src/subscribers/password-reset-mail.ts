@@ -17,7 +17,7 @@ export default async function passwordResetMail({
   const token = encodeURIComponent(data.token)
   const resetUrl =
     data.actor_type === "customer"
-      ? `${STOREFRONT_URL}/nl/account/wachtwoord-herstellen?token=${token}&email=${encodeURIComponent(email)}`
+      ? `${STOREFRONT_URL}/nl/wachtwoord-herstellen?token=${token}&email=${encodeURIComponent(email)}`
       : `${(process.env.MEDUSA_BACKEND_URL || "https://api.rcchoice.nl").replace(/\/+$/, "")}/app/reset-password?token=${token}&email=${encodeURIComponent(email)}`
 
   const notification = container.resolve(Modules.NOTIFICATION)

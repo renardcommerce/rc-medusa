@@ -58,7 +58,7 @@ describe("Resend-templates (NL)", () => {
 
   it("wachtwoord-reset eist een geldige URL", () => {
     expect(() => passwordResetMail({ reset_url: "javascript:alert(1)" })).toThrow()
-    const m = passwordResetMail({ reset_url: "https://shop.rcchoice.nl/nl/account/wachtwoord-herstellen?token=abc" })
+    const m = passwordResetMail({ reset_url: "https://shop.rcchoice.nl/nl/wachtwoord-herstellen?token=abc" })
     expect(m.html).toContain("Nieuw wachtwoord instellen")
   })
 
