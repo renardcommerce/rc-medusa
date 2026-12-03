@@ -238,3 +238,38 @@ WP1–WP6 kunnen zonder fulfilment. WP8 en WP9 hebben E-Freight/ChannelDock nodi
 2. CAT6 plat 2 m: € 14,95 (live) of € 10,95 (overdracht)?
 3. Moeten alleen de 7 start-EAN's bij livegang bestelbaar zijn, of alle 166 (zonder voorraadbeheer = oververkooprisico)?
 4. Medusa-admin bekijken: kan dat vanaf je eigen computer (browserpaneel in de desktop-app), of zal ik in de cloud met jou een andere route opzetten?
+
+## 12. Stand werkpakketten (03-12-2026) — alles draft-PR, niets gemerged/gedeployed
+
+### WP1-controle (read-only, na admin-wijziging Renard)
+- Alle 676 landcodes geprobeerd op de storefront: alleen `nl` en `be` geven 200, de rest stuurt door (307) → geen andere regio's mét landen. Regio's zonder land: ⚪ niet te zien (publishable key is niet publiek).
+- 🔴 NL en BE tonen nog "Handmatige betaling (test)". Selecteren + "Verder naar controleren" lukte (stap review, knop "Bestelling plaatsen" zichtbaar; **niet** geklikt). Dus **niet** bewezen dat afrekenen dicht is.
+- Oorzaak storefront: betaalproviders worden permanent gecachet (force-cache). Fix in storefront-PR #36 (5 min cache + `pp_system_default` verborgen tenzij `NEXT_PUBLIC_SHOW_TEST_PAYMENT=true`). Backend accepteerde de testbetaal-sessie ook nog → admin-instelling nogmaals controleren.
+
+### PR's
+| WP | rc-medusa | rc-storefront | Getest |
+|---|---|---|---|
+| Mollie (iDEAL/Bancontact) | #5 | #36 | unit + smoke (providers geregistreerd), build/CI groen. Geen echte Mollie-call (api.mollie.com geblokkeerd) |
+| Redis (met fallback) | #6 | – | boot in 3 modi lokaal. Conflict met #5 op `modules:` → `[...redisModules, ...paymentModule]` |
+| Mails Resend (order, verzending, wachtwoord-reset NL) | #7 | #37 | unit + previews + smoke; niet echt verstuurd |
+| Staffelkorting 2/4/8 = 4/8/12 % | #8 | – (vlag bestaat al) | script lokaal getest, nog niet live gedraaid |
+| Retouradres E-Freight NL+BE | – | #38 | specs + build/CI groen; CONCEPT-label blijft |
+| CI + monitoringvoorstel | #9 | – | workflow lokaal nagespeeld; Actions staat uit op rc-medusa |
+| Voorraad E-Freight (voorbereiding) | #10 | – | lokaal: locatie, items, oververkoop geweigerd. Niet live gedraaid |
+| Afmetingen-import | #11 | – | lokaal: dry-run/apply/idempotent. Bron-CSV nodig |
+
+### Admin-klikken Mollie (pas ná merge + deploy #5/#36 én `MOLLIE_API_KEY` in Coolify)
+Settings → Regions → **Netherlands** → ⋯ → **Edit** → Payment Providers: vink `pp_mollie_ideal` en `pp_mollie_bancontact` aan, `pp_system_default` uit → **Save**. Daarna testbestelling met Mollie-testmodus.
+Let op: Medusa zet een verwijderde provider niet automatisch uit; koppel Mollie pas aan de regio als de key staat.
+
+### DNS voor Resend (rcchoice.nl) — exacte waarden pas zichtbaar na "Add domain" in Resend
+Resend heeft nu **geen** domein. Na toevoegen (regio eu-west-1) geeft Resend:
+- TXT `resend._domainkey` → DKIM-sleutel (uniek)
+- MX `send` → `feedback-smtp.eu-west-1.amazonses.com` (prio 10)
+- TXT `send` → `v=spf1 include:amazonses.com ~all`
+- Aanbevolen: TXT `_dmarc` → `v=DMARC1; p=none;`
+Bestaande MX/SPF op het hoofddomein blijven ongemoeid (records zitten op subdomein `send`).
+
+### Env-variabelen (Coolify, namen — geen waarden in repo)
+Backend: `MOLLIE_API_KEY`, `MEDUSA_BACKEND_URL`, `STOREFRONT_URL`, `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`, `REDIS_URL` (+ `MEDUSA_REDIS_MODULES=false` als noodschakelaar).
+Storefront: `NEXT_PUBLIC_SHOW_TEST_PAYMENT=false`, `NEXT_PUBLIC_SHOW_TIER_DISCOUNT` (pas na staffeltest), `NEXT_PUBLIC_STRIPE_KEY` kan weg.
