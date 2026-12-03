@@ -122,7 +122,9 @@ jobs:
           cache: "npm"
   
       - name: Install Dependencies
-        run: npm install
+        # Zelfde als de Dockerfile (productie): zonder deze vlag vindt de build
+        # de plugin @medusajs/draft-order niet.
+        run: npm install --legacy-peer-deps
 
       - name: Check CLI tool is installed
         run: ./node_modules/.bin/medusa -v
