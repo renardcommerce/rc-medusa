@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Alleen dummy-waarden voor CI, geen echte keys of secrets.
+      NODE_ENV: test
+      DB_HOST: localhost
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: ci-only
+      COOKIE_SECRET: ci-only
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Lockfile is yarn.lock (Yarn 4, meegeleverd in .yarn/releases).
+      - run: node .yarn/releases/yarn-4.12.0.cjs install --immutable
+
+      - name: Build (backend + admin)
+        run: node .yarn/releases/yarn-4.12.0.cjs build
+
+      # Na de build: die genereert .medusa/types (nodig voor src/scripts/seed.ts).
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: node .yarn/releases/yarn-4.12.0.cjs test:unit --passWithNoTests
+
+      - name: HTTP-integratietest (start Medusa tegen Postgres, /health)
+        run: node .yarn/releases/yarn-4.12.0.cjs test:integration:http
