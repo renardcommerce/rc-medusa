@@ -1,0 +1,179 @@
+import { createHmac } from "crypto"
+import {
+  META_CD_ORDER_ID,
+  META_CD_SHIPMENTS,
+  cancelOrder,
+  computeFreeStock,
+  decideShipment,
+  parseShipmentEvent,
+  planStockLevels,
+  syncOrder,
+  toCdOrder,
+  verifySignature,
+  type MedusaOrderLike,
+} from "../logic"
+import { readChannelDockConfig, isChannelDockReady } from "../config"
+import { MockChannelDock, makeLock } from "../test-utils/mock-client"
+
+const baseOrder = (over: Partial<MedusaOrderLike> = {}): MedusaOrderLike => ({
+  id: "order_01TEST",
+  display_id: 1001,
+  email: "klant@example.com",
+  currency_code: "eur",
+  created_at: "2026-12-04T10:00:00Z",
+  payment_status: "captured",
+  status: "pending",
+  metadata: {},
+  shipping_total: 0,
+  total: 21.95,
+  shipping_address: { first_name: "Sanne", last_name: "V", address_1: "Straat 1", postal_code: "1234 AB", city: "Amsterdam", country_code: "nl" },
+  items: [{ title: "2 m", product_title: "CAT8 plat", variant_sku: "8720648987786", variant_barcode: "8720648987786", quantity: 1, unit_price: 21.95 }],
+  ...over,
+})
+
+function harness(order: MedusaOrderLike) {
+  const db = { order: structuredClone(order) }
+  const client = new MockChannelDock()
+  const deps = {
+    client,
+    withLock: makeLock(),
+    loadOrder: async () => structuredClone(db.order),
+    saveCdOrderId: async (_id: string, cd: string) => {
+      db.order.metadata = { ...(db.order.metadata ?? {}), [META_CD_ORDER_ID]: cd }
+    },
+  }
+  return { db, client, deps }
+}
+
+describe("ChannelDock: order → ChannelDock (idempotent)", () => {
+  it("maakt precies één order aan, ook als hetzelfde event opnieuw komt", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    expect(await syncOrder("order_01TEST", deps)).toEqual({ action: "created", cd_order_id: "1000" })
+    expect(await syncOrder("order_01TEST", deps)).toEqual({ action: "skipped", reason: "already_synced" })
+    expect(client.calls.create).toBe(1)
+    expect(db.order.metadata?.[META_CD_ORDER_ID]).toBe("1000")
+  })
+
+  it("parallelle dubbele events → nog steeds één order (slot per order)", async () => {
+    const { client, deps } = harness(baseOrder())
+    client.delayMs = 20
+    const r = await Promise.all([syncOrder("order_01TEST", deps), syncOrder("order_01TEST", deps), syncOrder("order_01TEST", deps)])
+    expect(client.calls.create).toBe(1)
+    expect(r.filter((x) => x.action === "created")).toHaveLength(1)
+  })
+
+  it("crash na aanmaken maar vóór opslaan → bij herlevering koppelen, niet opnieuw aanmaken", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    await client.createOrder(toCdOrder(db.order)) // ChannelDock heeft hem al, metadata niet
+    const r = await syncOrder("order_01TEST", deps)
+    expect(r).toEqual({ action: "linked_existing", cd_order_id: "1000" })
+    expect(client.calls.create).toBe(1)
+  })
+
+  it("onbetaalde of geannuleerde order gaat niet naar ChannelDock", async () => {
+    for (const o of [baseOrder({ payment_status: "awaiting" }), baseOrder({ status: "canceled" })]) {
+      const { client, deps } = harness(o)
+      expect((await syncOrder(o.id, deps)).action).toBe("skipped")
+      expect(client.calls.create).toBe(0)
+    }
+  })
+
+  it("mapping: EAN/SKU, aantallen, adres in hoofdletters-landcode; weigert regel zonder SKU", () => {
+    const cd = toCdOrder(baseOrder())
+    expect(cd.reference).toBe("order_01TEST")
+    expect(cd.lines).toEqual([{ sku: "8720648987786", ean: "8720648987786", title: "CAT8 plat", quantity: 1, unit_price: 21.95 }])
+    expect(cd.shipping_address.country_code).toBe("NL")
+    expect(cd.billing_address).toEqual(cd.shipping_address)
+    expect(() => toCdOrder(baseOrder({ items: [{ title: "x", quantity: 1 }] }))).toThrow(/geen SKU/)
+    expect(() => toCdOrder(baseOrder({ shipping_address: { first_name: "x" } }))).toThrow(/onvolledig/)
+  })
+})
+
+describe("ChannelDock: annulering", () => {
+  it("annuleert een nog niet verzonden order", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    await syncOrder(db.order.id, deps)
+    expect(await cancelOrder(db.order, client)).toEqual({ action: "canceled", cd_order_id: "1000" })
+    expect(client.orders.get("1000")?.status).toBe("canceled")
+  })
+  it("annuleert NIET als ChannelDock al verzonden heeft", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    await syncOrder(db.order.id, deps)
+    client.orders.get("1000")!.shipped = true
+    expect(await cancelOrder(db.order, client)).toEqual({ action: "skipped", reason: "already_shipped" })
+    expect(client.calls.cancel).toBe(0)
+  })
+  it("niets te doen als de order nooit naar ChannelDock ging", async () => {
+    const client = new MockChannelDock()
+    expect(await cancelOrder({ id: "order_x", metadata: {} }, client)).toEqual({ action: "skipped", reason: "not_synced" })
+  })
+})
+
+describe("ChannelDock: tracking terug (webhook)", () => {
+  const secret = "whsec_test"
+  const body = JSON.stringify({ event_id: "ev1", order: { external_reference: "order_01TEST" }, shipment: { id: "sh_1", track_and_trace: "3SABC", track_and_trace_url: "https://jouw.postnl.nl/track/3SABC", carrier: "PostNL" } })
+  it("handtekening: juist → ok, fout/leeg → geweigerd", () => {
+    const sig = createHmac("sha256", secret).update(body).digest("hex")
+    expect(verifySignature(body, sig, secret)).toBe(true)
+    expect(verifySignature(body, `sha256=${sig}`, secret)).toBe(true)
+    expect(verifySignature(body, "00" + sig.slice(2), secret)).toBe(false)
+    expect(verifySignature(body, undefined, secret)).toBe(false)
+    expect(verifySignature(body + " ", sig, secret)).toBe(false)
+  })
+  it("payload → zending; onveilige URL genegeerd; vreemde referentie geweigerd", () => {
+    expect(parseShipmentEvent(JSON.parse(body))).toEqual({ event_id: "ev1", order_reference: "order_01TEST", shipment_id: "sh_1", tracking_number: "3SABC", tracking_url: "https://jouw.postnl.nl/track/3SABC", carrier: "PostNL" })
+    expect(parseShipmentEvent({ reference: "order_1", shipment_id: "s", tracking_url: "javascript:alert(1)" })?.tracking_url).toBeNull()
+    expect(parseShipmentEvent({ reference: "bol-123", shipment_id: "s" })).toBeNull()
+  })
+  it("dezelfde zending twee keer → één keer verwerken", () => {
+    const ev = parseShipmentEvent(JSON.parse(body))!
+    const o = { status: "pending", metadata: { [META_CD_ORDER_ID]: "1000" } as Record<string, unknown> }
+    expect(decideShipment(o, ev)).toEqual({ action: "create" })
+    o.metadata[META_CD_SHIPMENTS] = ["sh_1"]
+    expect(decideShipment(o, ev)).toEqual({ action: "skip", reason: "already_processed" })
+    expect(decideShipment({ status: "canceled", metadata: {} }, ev).action).toBe("skip")
+  })
+})
+
+describe("ChannelDock: voorraad (alleen vrij E-Freight)", () => {
+  const records = [
+    { sku: "A", location: "E-Freight", stock: 10, reserved: 3 },
+    { sku: "A", location: "LVB", stock: 500 },
+    { sku: "A", location: "Onderweg", stock: 200 },
+    { sku: "B", location: "e-freight", stock: 2, reserved: 5 },
+    { sku: "C", location: "LVB", stock: 40 },
+  ]
+  it("telt alleen E-Freight, fysiek − gereserveerd, nooit negatief", () => {
+    const free = computeFreeStock(records, "E-Freight")
+    expect(free.get("A")).toBe(7)
+    expect(free.get("B")).toBe(0)
+    expect(free.has("C")).toBe(false) // alleen LVB → geen E-Freight-voorraad bekend
+  })
+  it("buffer gaat eraf, maar nooit onder 0", () => {
+    const free = computeFreeStock(records, "E-Freight", 2)
+    expect(free.get("A")).toBe(5)
+    expect(free.get("B")).toBe(0)
+  })
+  it("voorraadcorrectie: alleen wijzigingen; onbekende SKU niet aanraken", () => {
+    const free = computeFreeStock(records, "E-Freight")
+    const plan = planStockLevels(
+      [
+        { sku: "A", inventory_item_id: "i_a", stocked_quantity: 9 },
+        { sku: "B", inventory_item_id: "i_b", stocked_quantity: 0 },
+        { sku: "C", inventory_item_id: "i_c", stocked_quantity: 4 },
+      ],
+      free
+    )
+    expect(plan.changes).toEqual([{ sku: "A", inventory_item_id: "i_a", from: 9, to: 7 }])
+    expect(plan.missing).toEqual(["C"])
+  })
+})
+
+describe("ChannelDock: vlag en config", () => {
+  it("staat standaard UIT en is pas klaar met vlag én sleutels", () => {
+    expect(readChannelDockConfig({}).enabled).toBe(false)
+    expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true" }))).toBe(false)
+    expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true", CHANNELDOCK_API_KEY: "k", CHANNELDOCK_API_SECRET: "s" }))).toBe(true)
+    expect(readChannelDockConfig({ CHANNELDOCK_STOCK_BUFFER: "-3" }).stockBuffer).toBe(0)
+  })
+})
