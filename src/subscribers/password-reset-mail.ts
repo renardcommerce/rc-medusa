@@ -1,6 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { MAILS_ENABLED, STOREFRONT_URL } from "../lib/mail-config"
+import { MAILS_ENABLED, STOREFRONT_URL, shopUrl } from "../lib/mail-config"
 
 // Wachtwoord-reset voor klanten (storefront). Admin-gebruikers krijgen een
 // link naar de admin-resetpagina.
@@ -27,7 +27,7 @@ export default async function passwordResetMail({
     template: "password-reset",
     trigger_type: "auth.password_reset",
     resource_type: data.actor_type,
-    data: { reset_url: resetUrl },
+    data: { reset_url: resetUrl, shop_url: data.actor_type === "customer" ? shopUrl("nl") : null },
   })
 }
 

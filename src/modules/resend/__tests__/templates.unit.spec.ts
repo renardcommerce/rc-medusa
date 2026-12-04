@@ -1,4 +1,5 @@
 import {
+  COLORS,
   escapeHtml,
   formatMoney,
   orderPlacedMail,
@@ -34,6 +35,7 @@ describe("Resend-templates (NL)", () => {
     expect(m.html).toContain("2× CAT8 plat 2 m")
     expect(m.html).toContain("€ 43,90")
     expect(m.html).toContain("1234 AB Amsterdam")
+    expect(m.html).toContain("Nederland")
     expect(m.text).toContain("Totaal (incl. btw): € 43,90")
     expect(m.html).not.toContain("Korting")
   })
@@ -65,5 +67,25 @@ describe("Resend-templates (NL)", () => {
   it("renderTemplate kent alleen bekende templates", () => {
     expect(() => renderTemplate("bestaat-niet", {})).toThrow()
     expect(renderTemplate("shipment-created", { display_id: 1 }).subject).toContain("#1")
+  })
+
+  it("huisstijl: storefront-kleuren, logo, preheader en bedrijfsgegevens", () => {
+    const m = orderPlacedMail({ display_id: 12, shop_url: "https://shop.rcchoice.nl/nl" })
+    expect(m.html).toContain(COLORS.paper)
+    expect(m.html).toContain(`color:${COLORS.gold}">CHOICE`)
+    expect(m.html).toContain('href="https://shop.rcchoice.nl/nl"')
+    expect(m.html).toContain("We hebben je bestelling #12 ontvangen.")
+    expect(m.html).toContain("KvK 80198961")
+    expect(m.html).toContain("Beantwoord deze e-mail")
+    expect(m.html).not.toMatch(/#1a1a1a|#6b6b6b/)
+  })
+
+  it("orderbevestiging linkt naar de retourpagina (alleen veilige URL)", () => {
+    const ok = orderPlacedMail({ returns_url: "https://shop.rcchoice.nl/be/content/retourneren" })
+    expect(ok.html).toContain('href="https://shop.rcchoice.nl/be/content/retourneren"')
+    expect(ok.text).toContain("Retourneren: https://shop.rcchoice.nl/be/content/retourneren")
+    const bad = orderPlacedMail({ returns_url: "javascript:alert(1)" })
+    expect(bad.html).not.toContain("javascript:")
+    expect(bad.html).toContain("Kijk voor retourneren op onze website.")
   })
 })

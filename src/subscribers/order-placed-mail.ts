@@ -1,6 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { DELIVERY_TIME, MAILS_ENABLED, STOREFRONT_URL, countryPath } from "../lib/mail-config"
+import { DELIVERY_TIME, MAILS_ENABLED, STOREFRONT_URL, countryPath, returnsUrl, shopUrl } from "../lib/mail-config"
 
 // Orderbevestiging (NL) via de Resend-notificatieprovider.
 export default async function orderPlacedMail({ event: { data }, container }: SubscriberArgs<{ id: string }>) {
@@ -52,6 +52,8 @@ export default async function orderPlacedMail({ event: { data }, container }: Su
       currency_code: order.currency_code,
       shipping_address: order.shipping_address,
       delivery_time: DELIVERY_TIME,
+      returns_url: returnsUrl(cc),
+      shop_url: shopUrl(cc),
       order_url: (order as any).customer?.has_account
         ? `${STOREFRONT_URL}/${cc}/account/orders/details/${order.id}`
         : null,

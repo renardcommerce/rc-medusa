@@ -8,3 +8,7 @@ export function countryPath(countryCode?: string | null) {
   const cc = (countryCode || "nl").toLowerCase()
   return /^[a-z]{2}$/.test(cc) ? cc : "nl"
 }
+
+/** Links in mails, per land (nl/be). Retourpagina = /{cc}/content/retourneren in de storefront. */
+export const shopUrl = (countryCode?: string | null) => `${STOREFRONT_URL}/${countryPath(countryCode)}`
+export const returnsUrl = (countryCode?: string | null) => `${shopUrl(countryCode)}/content/retourneren`

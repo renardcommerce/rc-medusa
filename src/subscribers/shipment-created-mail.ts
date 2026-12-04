@@ -1,6 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { MAILS_ENABLED, STOREFRONT_URL, countryPath } from "../lib/mail-config"
+import { MAILS_ENABLED, STOREFRONT_URL, countryPath, shopUrl } from "../lib/mail-config"
 
 // Verzendbevestiging met track & trace (NL).
 export default async function shipmentCreatedMail({
@@ -45,6 +45,7 @@ export default async function shipmentCreatedMail({
       first_name: order.shipping_address?.first_name,
       tracking_numbers: labels.map((l: any) => l?.tracking_number).filter(Boolean),
       tracking_urls: labels.map((l: any) => l?.tracking_url).filter(Boolean),
+      shop_url: shopUrl(cc),
       order_url: order.customer?.has_account
         ? `${STOREFRONT_URL}/${cc}/account/orders/details/${order.id}`
         : null,

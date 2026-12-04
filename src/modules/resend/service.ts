@@ -10,7 +10,7 @@ import { renderTemplate } from "./templates"
 export type ResendOptions = {
   /** Resend API-key. Alleen via env (RESEND_API_KEY). */
   apiKey: string
-  /** Afzender, bv. "RC CHOICE <bestellingen@rcchoice.nl>" (domein moet geverifieerd zijn). */
+  /** Afzender, bv. "RC CHOICE <noreply@rcchoice.nl>" (domein moet geverifieerd zijn). */
   from: string
   /** Optioneel antwoordadres, bv. service@renardcommerce.com */
   replyTo?: string
