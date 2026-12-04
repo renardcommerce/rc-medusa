@@ -11,7 +11,7 @@ const ORDER_FIELDS = [
   "id", "display_id", "email", "currency_code", "created_at", "status", "metadata", "shipping_total", "total",
   "shipping_address.*", "billing_address.*",
   "items.id", "items.title", "items.product_title", "items.variant_sku", "items.variant_barcode", "items.quantity", "items.unit_price",
-  "items.detail.quantity", "items.detail.fulfilled_quantity",
+  "items.variant.weight", "items.detail.quantity", "items.detail.fulfilled_quantity",
   "payment_collections.status",
 ]
 
@@ -21,7 +21,7 @@ async function loadOrder(container: MedusaContainer, id: string): Promise<Medusa
   if (!o) throw new Error(`Order ${id} niet gevonden`)
   // BigNumber-velden → gewone getallen; aantal staat bij orders in items.detail.quantity.
   const plain = JSON.parse(JSON.stringify(o))
-  plain.items = (plain.items ?? []).map((i: any) => ({ ...i, quantity: Number(i.quantity ?? i.detail?.quantity ?? 0) }))
+  plain.items = (plain.items ?? []).map((i: any) => ({ ...i, quantity: Number(i.quantity ?? i.detail?.quantity ?? 0), variant_weight: i.variant?.weight ?? null }))
   const statuses: string[] = ((plain as any).payment_collections ?? []).map((p: any) => p?.status)
   const payment_status = statuses.find((s) => ["completed", "authorized", "partially_captured"].includes(s)) ?? statuses[0] ?? null
   return { ...plain, payment_status }

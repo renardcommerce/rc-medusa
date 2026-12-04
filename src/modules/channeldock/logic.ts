@@ -26,6 +26,8 @@ export type MedusaOrderLike = {
     variant_barcode?: string | null
     quantity?: number | null
     unit_price?: number | null
+    /** Gewicht in gram (uit afmetingen-import #11), optioneel. */
+    variant_weight?: number | null
   }[] | null
 }
 
@@ -61,6 +63,7 @@ export function toCdOrder(o: MedusaOrderLike): CdOrderInput {
       title: i.product_title ?? i.title ?? sku,
       quantity: q,
       unit_price: Number(i.unit_price ?? 0),
+      weight_g: Number(i.variant_weight) > 0 ? Math.round(Number(i.variant_weight)) : null,
     }
   })
   if (!lines.length) throw new Error(`Order ${o.id}: geen regels`)

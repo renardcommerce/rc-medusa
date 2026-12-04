@@ -155,7 +155,7 @@ export function toCdPayload(o: CdOrderInput) {
     billing_address: addr(o.billing_address),
     shipping_costs: o.shipping_total,
     total: o.total,
-    products: o.lines.map((l) => ({ sku: l.sku, ean: l.ean, title: l.title, quantity: l.quantity, price: l.unit_price })),
+    products: o.lines.map((l) => ({ sku: l.sku, ean: l.ean, title: l.title, quantity: l.quantity, price: l.unit_price, ...(l.weight_g ? { weight: l.weight_g } : {}) })),
   }
 }
 

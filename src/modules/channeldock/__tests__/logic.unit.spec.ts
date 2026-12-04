@@ -81,7 +81,8 @@ describe("ChannelDock: order → ChannelDock (idempotent)", () => {
   it("mapping: EAN/SKU, aantallen, adres in hoofdletters-landcode; weigert regel zonder SKU", () => {
     const cd = toCdOrder(baseOrder())
     expect(cd.reference).toBe("order_01TEST")
-    expect(cd.lines).toEqual([{ sku: "8720648987786", ean: "8720648987786", title: "CAT8 plat", quantity: 1, unit_price: 21.95 }])
+    expect(cd.lines).toEqual([{ sku: "8720648987786", ean: "8720648987786", title: "CAT8 plat", quantity: 1, unit_price: 21.95, weight_g: null }])
+    expect(toCdOrder(baseOrder({ items: [{ variant_sku: "E", quantity: 1, variant_weight: 84.6 }] })).lines[0].weight_g).toBe(85)
     expect(cd.shipping_address.country_code).toBe("NL")
     expect(cd.billing_address).toEqual(cd.shipping_address)
     expect(() => toCdOrder(baseOrder({ items: [{ title: "x", quantity: 1 }] }))).toThrow(/geen SKU/)

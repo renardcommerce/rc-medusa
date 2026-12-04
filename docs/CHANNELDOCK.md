@@ -12,6 +12,11 @@
 
 Oververkoop-guard: Medusa trekt eigen reserveringen (nog niet verzonden webshoporders) nog eens af van de stand → liever tijdelijk iets te weinig tonen dan oververkopen. Plus `manage_inventory=true`/`allow_backorder=false` (#10).
 
+## Samenhang met #10 (voorraad) en #11 (afmetingen)
+- **#10 `scripts/voorraad-efreight.ts`** = eenmalige inrichting: locatie "E-Freight", `manage_inventory=true`, `allow_backorder=false`, startvoorraad uit CSV; met `rest-op-nul` krijgen alle overige varianten een niveau 0 (zichtbaar, niet bestelbaar — besluit 03-12).
+- Daarna houdt **deze koppeling** de stand bij (job, of handmatig `scripts/channeldock-voorraad.ts`, standaard dry-run). Die werkt alleen niveaus bij die al bestaan op "E-Freight" → **eerst #10, dan pas `CHANNELDOCK_STOCK_SYNC=true`**.
+- **#11 afmetingen-import** vult `weight` (gram) per variant; die gaat per orderregel mee naar ChannelDock (`weight_g`, alleen als gevuld).
+
 ## Env-variabelen (Coolify → rc-medusa)
 | Naam | Voorbeeld | Nodig |
 |---|---|---|

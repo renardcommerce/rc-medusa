@@ -57,6 +57,7 @@ describe("ChannelDock HTTP-client (nep-fetch, geen netwerk)", () => {
     expect(p.external_reference).toBe("order_1")
     expect(p.order_number).toBe("RC-12")
     expect(p.products[0]).toEqual({ sku: "E", ean: "E", title: "T", quantity: 2, price: 5 })
+    expect(toCdPayload({ ...ORDER, lines: [{ ...ORDER.lines[0], weight_g: 120 }] }).products[0].weight).toBe(120)
     expect(fromCdOrder({ id: 1, status: "Shipped" }).shipped).toBe(true)
   })
   it("weigert zonder sleutels", () => {

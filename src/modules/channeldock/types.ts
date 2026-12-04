@@ -1,7 +1,7 @@
 // Interne types voor de ChannelDock-koppeling. Bewust los van de (niet-publieke)
 // ChannelDock-veldnamen: de vertaling zit alleen in client.ts.
 
-export type CdOrderLine = { sku: string; ean: string; title: string; quantity: number; unit_price: number }
+export type CdOrderLine = { sku: string; ean: string; title: string; quantity: number; unit_price: number; weight_g?: number | null }
 
 export type CdAddress = {
   first_name: string
