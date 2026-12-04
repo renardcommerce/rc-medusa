@@ -34,7 +34,12 @@ Lokaal getest (testdatabase): hernoemen locatie, bijwerken bestaand niveau, kopp
 3. `apply` met een verse E-Freight-export.
 4. Steekproef in de shop: product met 0 → "Niet op voorraad".
 
+## Daarna: bijhouden via ChannelDock (PR #14)
+- Dit script is de **eenmalige inrichting**. Daarna houdt de ChannelDock-koppeling (#14) de stand bij: job elke 15 min met `CHANNELDOCK_STOCK_SYNC=true`, of handmatig `scripts/channeldock-voorraad.ts` (standaard dry-run).
+- Die sync telt **alleen vrije E-Freight-voorraad** (fysiek − gereserveerd − buffer); LVB/onderweg nooit. Hij werkt alleen niveaus bij die op "E-Freight" bestaan → **eerst dit script (met `rest-op-nul`), dan pas de sync aan**.
+- Locatienaam blijft "E-Freight" (= `MEDUSA_STOCK_LOCATION` in #14).
+- Besluit 03-12: alle 166 zichtbaar, alleen bestelbaar met vrije E-Freight-voorraad, start met de 7 EAN's → `csv=… apply rest-op-nul`.
+
 ## Open / later
-- Voorraad-sync E-Freight → Medusa (dagelijks/uurlijks) en webshop-orders → E-Freight: nog niet gebouwd (ChannelDock-koppeling is het voor de hand liggende pad, maar channeldock.com is in deze omgeving geblokkeerd; niet onderzocht).
-- Buffer: overweeg 1–2 st minder doorzetten dan vrij, tegen race met bol.
+- Buffer: `CHANNELDOCK_STOCK_BUFFER` (#14), bv. 1, tegen race met bol.
 - Storefront: aantal-kiezer begrenzen op `inventory_quantity` en de backend-foutmelding vertalen (NL).
