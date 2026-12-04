@@ -354,3 +354,41 @@ Sluit #5 en #6 na stap 2 (vervangen door #12).
 8. Stap 4: testbetaling in Mollie-testmodus doen.
 9. Stap 8: `MEDUSA_REDIS_MODULES=true`.
 10. Akkoord + E-Freight-CSV voor voorraad (`rest-op-nul`); akkoord staffel live; afmetingen-CSV.
+
+## 14. Stand 04-12-2026 + voorbereiding storefront #36 en healthcheck
+
+### Gedaan
+- #9 (CI) en #12 (Mollie + Redis, Redis uit via `MEDUSA_REDIS_MODULES=false`) gemerged. Redeploy rc-medusa 570c8f6 door Renard: ~1 min Bad Gateway bij opstarten, daarna /health OK, admin nieuwe build, shop /nl en /be 200.
+- Coolify rc-medusa: `MOLLIE_API_KEY` (test), `RESEND_API_KEY` (domein verified), `MEDUSA_BACKEND_URL`, `STOREFRONT_URL`, `MEDUSA_REDIS_MODULES=false`; `REDIS_URL` bestond al. DB-back-up gemaakt.
+
+### Storefront #36 — env in Coolify (rc-storefront) VÓÓR de merge zetten
+Storefront deployt automatisch na merge en `NEXT_PUBLIC_*` worden bij de **build** ingebakken → eerst env goed, dan mergen.
+| Naam | Actie | Waarde | Build-variabele |
+|---|---|---|---|
+| `NEXT_PUBLIC_SHOW_TEST_PAYMENT` | toevoegen | `false` | ja |
+| `NEXT_PUBLIC_STRIPE_KEY` | weghalen (als aanwezig) | – | ja |
+| `NEXT_PUBLIC_MEDUSA_PAYMENTS_PUBLISHABLE_KEY` / `_ACCOUNT_ID` | weghalen (als aanwezig) | – | ja |
+| `NEXT_PUBLIC_SHOW_TIER_DISCOUNT` | laten / `false` | `false` | ja |
+| `MEDUSA_BACKEND_URL`, `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY`, `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_DEFAULT_REGION` | niet aanraken | bestaand | ja |
+Zonder Stripe-key laadt de checkout geen js.stripe.com meer; de Stripe-code wordt alleen gebruikt bij een Stripe-provider (die er niet is).
+
+Na merge + auto-deploy: checkout → betaalstap toont "Online betalen is op dit moment nog niet beschikbaar" (geen testbetaling). Daarna Mollie koppelen (§13.4). Betaalmethoden worden max. 5 min gecachet → na koppelen tot 5 min wachten.
+Rollback: Coolify rc-storefront → Deployments → vorige deployment → Redeploy (of Revert-PR).
+
+### Healthcheck rc-medusa (Coolify → rc-medusa → Configuration → Healthcheck)
+| Veld | Waarde |
+|---|---|
+| Enabled | aan |
+| Method | GET |
+| Scheme | http |
+| Host | localhost |
+| Port | 9000 |
+| Path | `/health` |
+| Return code | 200 |
+| Interval | 10 s |
+| Timeout | 5 s |
+| Retries | 6 |
+| Start period | 180 s (start = build + migratie + start, nu ~1 min) |
+Voorwaarden rolling update (Coolify-docs): healthcheck slaagt, standaard containernaam, **geen host-poortmapping**, geen Docker Compose.
+`node:20-alpine` heeft geen curl → eerst PR #13 (curl in de image) mergen + deployen, dán healthcheck aanzetten; anders blijft de nieuwe container "unhealthy".
+Later te overwegen: `medusa build` in de image-build i.p.v. bij containerstart (snellere start, kortere overlap).
