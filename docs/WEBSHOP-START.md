@@ -426,3 +426,9 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
 - Retourpagina met E-Freight-adres: zit in storefront #38 (al klaar).
 - Getest lokaal op 375 px + desktop (filters, 404, foutpagina, registreren/inloggen, orderoverzicht/-detail). Alle storefront-PR's samen (#37, #38, #39, #40): geen conflict, 98 tests groen, tsc OK.
 - Open (wacht op Renard): blok "Bestelling koppelen" vraagt een Bestel-ID dat klanten niet kennen → weglaten of uitleggen?
+
+### 15.6 SEO achter vlag (A6) — storefront #41 (indexering blijft UIT)
+- Bestond al: titles/meta, canonicals, BreadcrumbList, Product-JSON-LD, sitemap, robots Disallow + `X-Robots-Tag: noindex` zolang `NEXT_PUBLIC_SITE_INDEXABLE≠true`.
+- Nieuw: hreflang nl-NL/nl-BE/x-default (vlag aan), Product-schema `OutOfStock` bij niet-bestelbaar (was altijd InStock) + GTIN-controle, sitemap met hreflang, robots.txt → sitemap (alleen indexeerbaar).
+- Lokaal getest in 3 standen (zie PR-tabel). Met vlaggen uit = huidige live-situatie.
+- Aanzetten later: `NEXT_PUBLIC_SEO_ENABLED=true` (build+runtime) → redeploy; `NEXT_PUBLIC_SITE_INDEXABLE=true` pas bij commerciële livegang.
