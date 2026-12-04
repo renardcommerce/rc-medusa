@@ -432,3 +432,9 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
 - Nieuw: hreflang nl-NL/nl-BE/x-default (vlag aan), Product-schema `OutOfStock` bij niet-bestelbaar (was altijd InStock) + GTIN-controle, sitemap met hreflang, robots.txt → sitemap (alleen indexeerbaar).
 - Lokaal getest in 3 standen (zie PR-tabel). Met vlaggen uit = huidige live-situatie.
 - Aanzetten later: `NEXT_PUBLIC_SEO_ENABLED=true` (build+runtime) → redeploy; `NEXT_PUBLIC_SITE_INDEXABLE=true` pas bij commerciële livegang.
+
+### 15.7 Beveiligingscheck (read-only) — `docs/BEVEILIGING.md`
+- Hoog: **geen rate-limit** op inloggen/wachtwoord-reset (lokaal aangetoond); **`supersecret`-fallback** voor JWT/COOKIE-secret (Renard: check in Coolify dat ze gezet zijn).
+- Middel: ADMIN/AUTH_CORS live = `http://localhost:9000` (standaardwaarde); security-headers ontbreken (HSTS, frame-ancestors, nosniff); admin publiek zonder 2FA.
+- Laag: 307 i.p.v. 301 naar https; voorbeeldroutes `/store/custom`, `/admin/custom`.
+- Niets aangepast; fixes pas na akkoord.
