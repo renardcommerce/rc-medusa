@@ -392,3 +392,18 @@ Rollback: Coolify rc-storefront → Deployments → vorige deployment → Redepl
 Voorwaarden rolling update (Coolify-docs): healthcheck slaagt, standaard containernaam, **geen host-poortmapping**, geen Docker Compose.
 `node:20-alpine` heeft geen curl → eerst PR #13 (curl in de image) mergen + deployen, dán healthcheck aanzetten; anders blijft de nieuwe container "unhealthy".
 Later te overwegen: `medusa build` in de image-build i.p.v. bij containerstart (snellere start, kortere overlap).
+
+## 15. Zelfstandige ronde 04-12 (niets gemerged/gedeployed)
+
+Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront #36 (Mollie-betaalstap). Checkout NL tot betaalstap gecontroleerd: melding "Online betalen is … nog niet beschikbaar", geen testbetaling.
+
+### 15.1 Stripe-script weg — storefront #39
+- Oorzaak: `import { loadStripe } from "@stripe/stripe-js"` laadt js.stripe.com al bij import. Nu `@stripe/stripe-js/pure` + type-only imports. Bewezen met runtime-test (1 → 0 script-tags) + regressietest.
+- `test:specs` gebruikt nu een glob (`src/lib/**/*.test.ts`); #37 en #38 idem → de drie storefront-PR's mergen in elke volgorde zonder conflict (gecontroleerd: 91 tests groen samen).
+- Geen env-wijziging nodig.
+
+### 15.2 Mails klaar voor live — rc-medusa #7 + storefront #37
+- #7 conflictvrij met master (na #12): alleen mailwijzigingen.
+- Huisstijl gelijk aan de storefront (paper/bone/ink/gold, logo RC CHOICE), preheader, retourlink per land, handelsnaam + KvK, "Beantwoord deze e-mail", landnaam voluit. Previews: `docs/mail-previews/`.
+- Afzender standaard `RC CHOICE <noreply@rcchoice.nl>`, reply-to `service@renardcommerce.com`. In Coolify staat geen `RESEND_FROM` → default wordt gebruikt (domein rcchoice.nl is verified).
+- Mergevolgorde: rc-medusa #7 → deploy → storefront #37 (wachtwoord-pagina's). Check: "Wachtwoord vergeten" op eigen account → mail in Resend → Emails.
