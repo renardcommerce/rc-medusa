@@ -407,3 +407,14 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
 - Huisstijl gelijk aan de storefront (paper/bone/ink/gold, logo RC CHOICE), preheader, retourlink per land, handelsnaam + KvK, "Beantwoord deze e-mail", landnaam voluit. Previews: `docs/mail-previews/`.
 - Afzender standaard `RC CHOICE <noreply@rcchoice.nl>`, reply-to `service@renardcommerce.com`. In Coolify staat geen `RESEND_FROM` → default wordt gebruikt (domein rcchoice.nl is verified).
 - Mergevolgorde: rc-medusa #7 → deploy → storefront #37 (wachtwoord-pagina's). Check: "Wachtwoord vergeten" op eigen account → mail in Resend → Emails.
+
+### 15.3 Spoor C: ChannelDock-koppeling — rc-medusa #14 (UIT)
+- Module `channeldock` achter `CHANNELDOCK_ENABLED=false`. Order → ChannelDock precies één keer (slot + metadata + zoeken op referentie), annulering alleen vóór verzending, tracking via webhook `https://api.rcchoice.nl/hooks/channeldock` (HMAC) → zending + verzendmail, voorraadsync alleen vrij E-Freight (apart: `CHANNELDOCK_STOCK_SYNC`), vangnet-job elke 15 min.
+- Getest: 21 unit-tests met mocks + integratie op lokale DB met echte Medusa-workflows + webhook-route lokaal. Geen echte API-call.
+- ⚠️ Exacte ChannelDock-paden/velden/handtekening niet publiek → te verifiëren met de Postman-docs (lijst in `docs/CHANNELDOCK.md`).
+- Env-namen en aanzetplan: `docs/CHANNELDOCK.md`.
+
+### 15.4 Voorraad (#10) en afmetingen (#11) sluiten aan op #14
+- #10 = eenmalige inrichting (locatie, manage_inventory, start-CSV, `rest-op-nul`); #14 houdt daarna bij. Volgorde: eerst #10, dan sync aan.
+- #11: gewicht (gram, incl. verpakking) gaat per orderregel mee naar ChannelDock.
+- Handmatige dry-run voorraadsync: `scripts/channeldock-voorraad.ts` (in #14).
