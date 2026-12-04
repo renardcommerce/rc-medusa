@@ -13,6 +13,8 @@ import { readFileSync } from "fs"
  *   sku | lengte_cm | breedte_cm | hoogte_cm | gewicht_g
  * Decimaal mag met komma of punt. Lege cel = veld niet wijzigen.
  * Opslag in Medusa: length/width/height in cm, weight in gram (zoals in de CSV).
+ * Het gewicht gaat per orderregel mee naar ChannelDock (PR #14, veld weight_g) → gebruik
+ * het verzendgewicht incl. verpakking.
  */
 
 export type DimRow = { sku: string; length?: number; width?: number; height?: number; weight?: number }
