@@ -444,3 +444,8 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
 - Storefront #39 gemerged (1c8cb4d) en live: Stripe-requests 1 → 0; /nl, /be, store, product 200; checkout tot betaalstap.
 - **Gestopt:** de betaalstap toont nu **iDEAL en Bancontact** (Mollie) i.p.v. de melding "Online betalen is nog niet beschikbaar" (nulmeting vlak vóór de merge: melding wél). #39 raakt de providerlijst niet; de lijst komt uit de Medusa-regio (cache 5 min). Waarschijnlijk is Mollie in de admin aan de regio gekoppeld. Als `MOLLIE_API_KEY` nog een **test**-key is, kan een klant met een testbetaling een order plaatsen zonder echt te betalen. Niets meer gemerged; wacht op Renard.
 - Bekend, ongewijzigd: onbekend product geeft nog 500 (fix in #40).
+- **Vervolg 04-12 (na akkoord Renard: Mollie-test bewust gekoppeld, risico geaccepteerd):**
+  - storefront #38 (retouradres E-Freight), #40 (klantreis), #41 (SEO achter vlag) gemerged, elk na auto-deploy live gecontroleerd: /nl, /be, store, product 200; checkout tot betaalstap (iDEAL/Bancontact, geen testbetaling, geen Stripe); onbekend product nu **404** (sinds #40); filters live (166 producten, lengte 2 m → 20); SEO-vlag uit → geen hreflang, robots Disallow, sitemap leeg, noindex.
+  - rc-medusa #7 (mails) en #13 (curl) gemerged, **niet gedeployed**; master-CI groen, API-health stabiel. Wacht op redeploy door Renard, daarna storefront #37.
+  - #14 (ChannelDock) bijgewerkt met master: modules-regel = redis + payment + notification + channeldock; 37 unit-tests groen.
+  - Nog niet mergen (beveiligingsfase): rc-medusa #15 (rate-limit), storefront #42.
