@@ -1,5 +1,7 @@
 FROM node:20-alpine
 WORKDIR /app
+# curl voor de Coolify-healthcheck (node:20-alpine heeft standaard geen curl).
+RUN apk add --no-cache curl
 COPY package.json .
 RUN npm install --legacy-peer-deps
 COPY . .
