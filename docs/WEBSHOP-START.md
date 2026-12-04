@@ -418,3 +418,11 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
 - #10 = eenmalige inrichting (locatie, manage_inventory, start-CSV, `rest-op-nul`); #14 houdt daarna bij. Volgorde: eerst #10, dan sync aan.
 - #11: gewicht (gram, incl. verpakking) gaat per orderregel mee naar ChannelDock.
 - Handmatige dry-run voorraadsync: `scripts/channeldock-voorraad.ts` (in #14).
+
+### 15.5 Klantreis (A9) — storefront #40
+- **Filters** op /store: categorie, lengte, aansluiting (URL-parameters, met aantallen, "Filters wissen", lege staat). Lengte/aansluiting alleen bij eenduidige waarde (133/166 producten hebben een lengte, 73/166 een aansluiting). Gefilterde pagina's: noindex + canonical zonder filters (alleen als SEO aan staat).
+- **Bug live gevonden + gefixt:** onbekende product-URL gaf **500** i.p.v. 404 (`/nl/products/<onbekend>`). Categorie/collectie/pagina gaven al 404.
+- **Account:** geannuleerde order toont nu "Geannuleerd" (was "Nog niet verwerkt"); status op orderkaart; "+N more" vertaald.
+- Retourpagina met E-Freight-adres: zit in storefront #38 (al klaar).
+- Getest lokaal op 375 px + desktop (filters, 404, foutpagina, registreren/inloggen, orderoverzicht/-detail). Alle storefront-PR's samen (#37, #38, #39, #40): geen conflict, 98 tests groen, tsc OK.
+- Open (wacht op Renard): blok "Bestelling koppelen" vraagt een Bestel-ID dat klanten niet kennen → weglaten of uitleggen?
