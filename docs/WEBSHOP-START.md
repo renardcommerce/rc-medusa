@@ -449,3 +449,5 @@ Live sinds 04-12: rc-medusa #9 (CI), #12 (Mollie + Redis, Redis uit); storefront
   - rc-medusa #7 (mails) en #13 (curl) gemerged, **niet gedeployed**; master-CI groen, API-health stabiel. Wacht op redeploy door Renard, daarna storefront #37.
   - #14 (ChannelDock) bijgewerkt met master: modules-regel = redis + payment + notification + channeldock; 37 unit-tests groen.
   - Nog niet mergen (beveiligingsfase): rc-medusa #15 (rate-limit), storefront #42.
+- **Na redeploy rc-medusa (#7 + #13):** health OK, admin-loginpagina rendert (0 JS-fouten), auth fout wachtwoord 401, shop + checkout ongewijzigd goed. JWT/COOKIE-secrets bevestigd door Renard (lang, willekeurig) → beveiliging #2a afgevinkt.
+- **Storefront #37 gemerged + live:** link "Wachtwoord vergeten?" op inlogpagina, /nl en /be/wachtwoord-vergeten en /wachtwoord-herstellen 200, formulier met niet-bestaand adres geeft neutrale melding (geen account-enumeratie); Resend: geen mail verstuurd (zoals verwacht). 375 px + desktop, 0 JS-fouten.
