@@ -1,0 +1,25 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { checkAuthRequest, clientIp, FixedWindowLimiter, normalizeEmail, readAuthRateConfig } from "./index"
+
+const limiter = new FixedWindowLimiter()
+const config = readAuthRateConfig()
+
+export function authRateLimit(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const body = (req.body ?? {}) as Record<string, unknown>
+  // reset-password gebruikt "identifier", inloggen/registreren "email"
+  const email = normalizeEmail(body.email ?? body.identifier)
+  const decision = checkAuthRequest(limiter, config, {
+    path: req.originalUrl || req.path,
+    ip: clientIp(req.headers["x-forwarded-for"], req.socket?.remoteAddress),
+    email,
+  })
+  if (decision && !decision.allowed) {
+    res.setHeader("Retry-After", String(decision.retryAfterSec))
+    const minutes = Math.ceil(decision.retryAfterSec / 60)
+    return res.status(429).json({
+      type: "too_many_requests",
+      message: `Te veel pogingen. Probeer het over ${minutes} ${minutes === 1 ? "minuut" : "minuten"} opnieuw.`,
+    })
+  }
+  return next()
+}
