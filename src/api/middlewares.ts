@@ -7,5 +7,7 @@ export default defineMiddlewares({
     // Uitzetten in noodgeval: AUTH_RATE_LIMIT=false.
     { matcher: "/auth/customer/emailpass*", method: ["POST"], middlewares: [authRateLimit] },
     { matcher: "/auth/user/emailpass*", method: ["POST"], middlewares: [authRateLimit] },
+    // Ruwe body bewaren voor de HMAC-controle van de ChannelDock-webhook.
+    { matcher: "/hooks/channeldock", method: ["POST"], bodyParser: { preserveRawBody: true } },
   ],
 })

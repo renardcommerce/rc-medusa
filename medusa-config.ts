@@ -103,6 +103,13 @@ const notificationModule = RESEND_API_KEY
     ]
   : []
 
+// --- ChannelDock (fulfilment via E-Freight) -------------------------------
+// UIT tenzij CHANNELDOCK_ENABLED=true. Zonder sleutels doet hij ook met vlag niets.
+const channelDockModule =
+  process.env.CHANNELDOCK_ENABLED === 'true'
+    ? [{ resolve: './src/modules/channeldock' }]
+    : []
+
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
@@ -121,5 +128,5 @@ module.exports = defineConfig({
   admin: {
     vite: () => ({ plugins: [rcAdminPwa()] }),
   },
-  modules: [...redisModules, ...paymentModule, ...notificationModule],
+  modules: [...redisModules, ...paymentModule, ...notificationModule, ...channelDockModule],
 })
