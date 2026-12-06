@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { batchInventoryItemLevelsWorkflow, createOrderFulfillmentWorkflow, createOrderShipmentWorkflow } from "@medusajs/medusa/core-flows"
-import { META_CD_ORDER_ID, META_CD_SHIPMENTS, cancelOrder, computeFreeStock, decideShipment, planStockLevels, syncOrder, type MedusaOrderLike } from "./logic"
+import { META_CD_ORDER_ID, META_CD_SHIPMENTS, cancelOrder, computeFreeStock, decideShipment, planStockLevels, stockPlanBlockReason, syncOrder, type MedusaOrderLike } from "./logic"
 import type { CdShipmentEvent, ChannelDockClient } from "./types"
 
 // Koppelt de pure logica aan Medusa (query, order-module, workflows, locking).
@@ -99,6 +99,9 @@ export async function runStockSync(
   const records = await client.getStock(medusa.map((m) => m.sku)) // faalt → exception, niets gewijzigd
   const free = computeFreeStock(records, opts.cdLocation, opts.buffer)
   const plan = planStockLevels(medusa, free)
+  // Noodrem tegen storingen: niet massaal naar 0 zetten.
+  const blocked = stockPlanBlockReason(plan.changes, medusa.filter((m) => m.stocked_quantity > 0).length)
+  if (blocked) return { ...plan, applied: false, blocked }
   if (opts.apply && plan.changes.length) {
     await batchInventoryItemLevelsWorkflow(container).run({
       input: {

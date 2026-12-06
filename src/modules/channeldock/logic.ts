@@ -248,3 +248,24 @@ export function planStockLevels(
   }
   return { changes, missing }
 }
+
+/**
+ * Noodrem: als één run een groot deel van de SKU's die nu op voorraad zijn
+ * ineens naar 0 zet, is dat eerder een storing of half antwoord van
+ * ChannelDock dan echte verkoop. Dan niets toepassen en melden.
+ * Pas vanaf `minSkus` SKU's (bij weinig SKU's is 50% snel gehaald).
+ */
+export function stockPlanBlockReason(
+  changes: StockPlanRow[],
+  medusaInStock: number,
+  opts: { maxZeroShare?: number; minSkus?: number } = {}
+): string | null {
+  const maxZeroShare = opts.maxZeroShare ?? 0.5
+  const minSkus = opts.minSkus ?? 10
+  if (medusaInStock < minSkus) return null
+  const toZero = changes.filter((c) => c.from > 0 && c.to === 0).length
+  if (toZero / medusaInStock > maxZeroShare) {
+    return `${toZero} van ${medusaInStock} SKU's met voorraad zouden naar 0 gaan; niets toegepast (controleer ChannelDock)`
+  }
+  return null
+}

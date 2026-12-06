@@ -7,6 +7,7 @@ import {
   decideShipment,
   parseShipmentEvent,
   planStockLevels,
+  stockPlanBlockReason,
   syncOrder,
   toCdOrder,
   verifySignature,
@@ -176,5 +177,29 @@ describe("ChannelDock: vlag en config", () => {
     expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true" }))).toBe(false)
     expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true", CHANNELDOCK_API_KEY: "k", CHANNELDOCK_API_SECRET: "s" }))).toBe(true)
     expect(readChannelDockConfig({ CHANNELDOCK_STOCK_BUFFER: "-3" }).stockBuffer).toBe(0)
+  })
+})
+
+describe("noodrem voorraad (oververkoop/storing)", () => {
+  const row = (sku: string, from: number, to: number) => ({ sku, inventory_item_id: `ii_${sku}`, from, to })
+
+  it("blokkeert als meer dan de helft van de SKU's met voorraad ineens naar 0 gaat", () => {
+    const changes = Array.from({ length: 6 }, (_, i) => row(`S${i}`, 5, 0))
+    expect(stockPlanBlockReason(changes, 10)).toMatch(/6 van 10/)
+  })
+
+  it("laat normale verkoop door (een paar naar 0)", () => {
+    const changes = [row("A", 3, 0), row("B", 5, 2), row("C", 1, 0)]
+    expect(stockPlanBlockReason(changes, 10)).toBeNull()
+  })
+
+  it("geldt pas vanaf 10 SKU's met voorraad", () => {
+    const changes = [row("A", 3, 0), row("B", 5, 0)]
+    expect(stockPlanBlockReason(changes, 3)).toBeNull()
+  })
+
+  it("verhogingen tellen niet mee", () => {
+    const changes = Array.from({ length: 8 }, (_, i) => row(`S${i}`, 0, 5))
+    expect(stockPlanBlockReason(changes, 10)).toBeNull()
   })
 })

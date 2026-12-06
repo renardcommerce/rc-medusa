@@ -18,6 +18,11 @@ export default async function channelDockVoorraad({ container, args }: ExecArgs)
   const apply = (args ?? []).includes("apply")
   const client = new HttpChannelDockClient({ apiUrl: cfg.apiUrl, apiKey: cfg.apiKey, apiSecret: cfg.apiSecret })
   const r = await runStockSync(container, client, { cdLocation: cfg.stockLocationName, medusaLocation: cfg.medusaLocationName, buffer: cfg.stockBuffer, apply })
+  const blocked = (r as { blocked?: string }).blocked
+  if (blocked) {
+    logger.error(`[voorraad-cd] noodrem: ${blocked}`)
+    return
+  }
   for (const c of r.changes) logger.info(`[voorraad-cd] ${apply ? "ZET" : "ZOU ZETTEN"} ${c.sku}: ${c.from} → ${c.to}`)
   if (r.missing.length) logger.warn(`[voorraad-cd] niet in ChannelDock (${cfg.stockLocationName}), niet gewijzigd: ${r.missing.join(", ")}`)
   logger.info(`[voorraad-cd] ${r.changes.length} wijzigingen, ${r.missing.length} onbekend. ${apply ? "Geschreven." : 'Dry-run: voeg "apply" toe om te schrijven.'}`)

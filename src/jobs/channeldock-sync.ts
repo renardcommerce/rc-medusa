@@ -35,7 +35,9 @@ export default async function channelDockSync(container: MedusaContainer) {
   if (cfg.stockSyncEnabled) {
     try {
       const r = await runStockSync(container, client, { cdLocation: cfg.stockLocationName, medusaLocation: cfg.medusaLocationName, buffer: cfg.stockBuffer, apply: true })
-      logger.info(`[channeldock] voorraad: ${r.changes.length} gewijzigd, ${r.missing.length} niet in ChannelDock${r.missing.length ? ` (${r.missing.slice(0, 10).join(", ")})` : ""}`)
+      const blocked = (r as { blocked?: string }).blocked
+      if (blocked) logger.error(`[channeldock] voorraad NIET bijgewerkt: ${blocked}`)
+      else logger.info(`[channeldock] voorraad: ${r.changes.length} gewijzigd, ${r.missing.length} niet in ChannelDock${r.missing.length ? ` (${r.missing.slice(0, 10).join(", ")})` : ""}`)
     } catch (e: any) {
       logger.error(`[channeldock] voorraadsync mislukt, niets gewijzigd: ${e?.message ?? e}`)
     }

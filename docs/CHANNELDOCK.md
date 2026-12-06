@@ -52,3 +52,7 @@ Webhook: ChannelDock → Settings → API & Webhooks → URL `https://api.rcchoi
 3. E-Freight verzendt → webhook → zending + verzendmail.
 4. Voorraadsync eerst dry-run (script), daarna `CHANNELDOCK_STOCK_SYNC=true`.
 Rollback: `CHANNELDOCK_ENABLED=false` + redeploy.
+
+## Noodrem voorraad
+
+Zou een sync meer dan de helft van de SKU's die nu voorraad hebben ineens naar 0 zetten (vanaf 10 SKU's), dan wordt er niets toegepast en logt de job een fout. Dat wijst eerder op een storing of half antwoord van ChannelDock dan op echte verkoop. Zie `stockPlanBlockReason` in `logic.ts`.
