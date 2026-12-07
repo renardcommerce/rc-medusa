@@ -50,21 +50,65 @@ export function mapMollieWebhookAction(
 }
 
 /**
- * Medusa v2 rekent in hoofdeenheden (21.95). Mollie wil een string met
- * precies 2 decimalen ("21.95"). Rondt af op centen.
+ * Maakt van elk bedrag dat Medusa doorgeeft een getal. Medusa v2 stuurt
+ * afhankelijk van de flow een number, een string, een BigNumber-instantie
+ * (heeft .numeric / toJSON) of een ruwe waarde `{ value: "25.9", precision }`
+ * (bij annuleren/terugbetalen van een order). Een gewoon object heeft ook
+ * toString(), maar dat geeft "[object Object]": daarom niet blind gebruiken.
  */
-export function toMollieAmount(amount: unknown, currency: string) {
-  const n = Number(
-    typeof amount === "object" && amount !== null && "toString" in amount
-      ? (amount as { toString(): string }).toString()
-      : amount
-  )
+export function amountToNumber(amount: unknown, depth = 0): number {
+  if (typeof amount === "number") return amount
+  if (typeof amount === "string") return amount.trim() === "" ? NaN : Number(amount)
+  if (typeof amount === "bigint") return Number(amount)
+  if (typeof amount !== "object" || amount === null || depth > 3) return NaN
+
+  const obj = amount as Record<string, unknown> & {
+    toJSON?: () => unknown
+    valueOf?: () => unknown
+  }
+  if ("numeric" in obj && obj.numeric !== undefined) {
+    return amountToNumber(obj.numeric, depth + 1)
+  }
+  if ("value" in obj && obj.value !== undefined) {
+    return amountToNumber(obj.value, depth + 1)
+  }
+  if (typeof obj.toJSON === "function") {
+    return amountToNumber(obj.toJSON(), depth + 1)
+  }
+  const prim = typeof obj.valueOf === "function" ? obj.valueOf() : obj
+  if (prim !== obj) return amountToNumber(prim, depth + 1)
+  const str = String(obj)
+  return str.startsWith("[object ") ? NaN : Number(str)
+}
+
+function describeAmount(amount: unknown) {
+  try {
+    return typeof amount === "object" ? JSON.stringify(amount) : String(amount)
+  } catch {
+    return String(amount)
+  }
+}
+
+/**
+ * Medusa v2 rekent in hoofdeenheden (21.95). Mollie wil een string met
+ * precies 2 decimalen ("21.95") en een ISO-valuta in hoofdletters.
+ * Rondt af op centen (toPrecision voorkomt float-fouten als 1.005 -> 1.00).
+ */
+export function toMollieAmount(amount: unknown, currency: unknown) {
+  const n = amountToNumber(amount)
   if (!Number.isFinite(n) || n <= 0) {
-    throw new Error(`Ongeldig bedrag voor Mollie: ${String(amount)}`)
+    throw new Error(`Ongeldig bedrag voor Mollie: ${describeAmount(amount)}`)
+  }
+  if (typeof currency !== "string" || !/^[a-z]{3}$/i.test(currency.trim())) {
+    throw new Error(`Ongeldige valuta voor Mollie: ${describeAmount(currency)}`)
+  }
+  const cents = Math.round(Number((n * 100).toPrecision(12)))
+  if (cents <= 0) {
+    throw new Error(`Ongeldig bedrag voor Mollie: ${describeAmount(amount)}`)
   }
   return {
-    currency: currency.toUpperCase(),
-    value: (Math.round(n * 100) / 100).toFixed(2),
+    currency: currency.trim().toUpperCase(),
+    value: (cents / 100).toFixed(2),
   }
 }
 

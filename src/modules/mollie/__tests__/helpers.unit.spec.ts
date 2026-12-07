@@ -1,4 +1,6 @@
+import { BigNumber } from "@medusajs/framework/utils"
 import {
+  amountToNumber,
   buildRedirectUrl,
   extractMolliePaymentId,
   mapMollieStatus,
@@ -32,6 +34,27 @@ describe("Mollie helpers", () => {
     expect(toMollieAmount({ toString: () => "14.949999" }, "eur").value).toBe("14.95")
     expect(() => toMollieAmount(0, "eur")).toThrow()
     expect(() => toMollieAmount("abc", "eur")).toThrow()
+  })
+
+  it("zet ook Medusa-bedragobjecten om (bug: '[object Object]' bij annuleren)", () => {
+    // Zo geeft Medusa refund.raw_amount door bij annuleren/terugbetalen.
+    expect(toMollieAmount({ value: "25.9", precision: 20 }, "eur")).toEqual({
+      currency: "EUR",
+      value: "25.90",
+    })
+    expect(toMollieAmount({ value: 10, precision: 20 }, "EUR").value).toBe("10.00")
+    expect(toMollieAmount(new BigNumber(18.95), "eur").value).toBe("18.95")
+    expect(toMollieAmount(new BigNumber({ value: "6.95", precision: 20 }), "eur").value).toBe("6.95")
+    expect(amountToNumber({ toJSON: () => "4.5" })).toBe(4.5)
+  })
+
+  it("rondt correct af op centen en valideert de valuta", () => {
+    expect(toMollieAmount(1.005, "eur").value).toBe("1.01")
+    expect(toMollieAmount(15.661157024793388, "eur").value).toBe("15.66")
+    expect(() => toMollieAmount(0.004, "eur")).toThrow(/Ongeldig bedrag/)
+    expect(() => toMollieAmount({ foo: 1 }, "eur")).toThrow('Ongeldig bedrag voor Mollie: {"foo":1}')
+    expect(() => toMollieAmount(5, undefined)).toThrow(/Ongeldige valuta/)
+    expect(() => toMollieAmount(5, "euro")).toThrow(/Ongeldige valuta/)
   })
 
   it("bouwt een veilige redirect-URL (geen open redirect)", () => {
