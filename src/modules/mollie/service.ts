@@ -37,6 +37,12 @@ export type MollieOptions = {
   apiKey: string
   /** Mollie-betaalmethode voor deze provider, bv. "ideal" of "bancontact". */
   method: string
+  /**
+   * Optioneel: methode als Mollie `method` weigert (HTTP 422 op het veld
+   * "method"). Google Pay: volgens de docs loopt het via "creditcard" op de
+   * Mollie-betaalpagina; "googlepay" proberen we eerst.
+   */
+  fallbackMethod?: string
   /** Provider-id zoals in medusa-config, bv. "ideal" -> webhook /hooks/payment/mollie_ideal. */
   providerId: string
   /** Publieke backend-URL voor de webhook, bv. https://api.rcchoice.nl */
@@ -48,6 +54,12 @@ export type MollieOptions = {
 }
 
 type InjectedDependencies = { logger: Logger }
+
+/** Weigert Mollie de gekozen methode? (422 op het veld "method".) */
+function isMethodRejected(e: unknown) {
+  const err = e as { statusCode?: number; field?: string } | null
+  return err?.statusCode === 422 && err?.field === "method"
+}
 
 class MollieProviderService extends AbstractPaymentProvider<MollieOptions> {
   static identifier = "mollie"
@@ -108,15 +120,34 @@ class MollieProviderService extends AbstractPaymentProvider<MollieOptions> {
     const countryCode = data.country_code
     const cartId = data.cart_id
 
-    const payment = await this.client_.payments.create({
+    const params = {
       amount: toMollieAmount(input.amount, input.currency_code),
       description: this.options_.description ?? "Bestelling RC CHOICE",
-      method: this.options_.method as PaymentMethod,
       redirectUrl: buildRedirectUrl(this.options_.storefrontUrl, countryCode, cartId),
       webhookUrl: this.webhookUrl(),
       locale: mollieLocale(countryCode) as any,
       metadata: { session_id: sessionId ?? null, cart_id: typeof cartId === "string" ? cartId : null },
-    })
+    }
+
+    let payment: Payment
+    try {
+      payment = await this.client_.payments.create({
+        ...params,
+        method: this.options_.method as PaymentMethod,
+      })
+    } catch (e) {
+      const fallback = this.options_.fallbackMethod
+      if (!fallback || !isMethodRejected(e)) {
+        throw e
+      }
+      this.logger_.warn(
+        `Mollie: methode "${this.options_.method}" geweigerd (${(e as Error).message}); val terug op "${fallback}"`
+      )
+      payment = await this.client_.payments.create({
+        ...params,
+        method: fallback as PaymentMethod,
+      })
+    }
 
     return {
       id: payment.id,

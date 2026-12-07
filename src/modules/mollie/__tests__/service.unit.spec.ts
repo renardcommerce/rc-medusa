@@ -140,3 +140,101 @@ describe("Mollie-provider: terugbetalen en annuleren", () => {
     expect(out.data).toEqual({})
   })
 })
+
+describe("Mollie-provider: betaling aanmaken per methode", () => {
+  function makeWith(method: string, fallbackMethod?: string) {
+    const logger = { warn: jest.fn(), info: jest.fn(), error: jest.fn() } as any
+    const service = new MollieProviderService({ logger } as any, {
+      apiKey: "test_dummy_key_for_unit_tests_only_xx",
+      method,
+      fallbackMethod,
+      providerId: method,
+      backendUrl: "https://api.example.test",
+      storefrontUrl: "https://shop.example.test",
+    })
+    const created = {
+      id: "tr_new",
+      status: "open",
+      method,
+      mode: "test",
+      amount: { value: "18.95", currency: "EUR" },
+      getCheckoutUrl: () => "https://www.mollie.com/checkout/x",
+    }
+    const client = { payments: { create: jest.fn().mockResolvedValue(created) } }
+    ;(service as any).client_ = client
+    return { service, client, logger }
+  }
+  const input = {
+    amount: 18.95,
+    currency_code: "eur",
+    data: { session_id: "payses_1", cart_id: "cart_01ABC", country_code: "be" },
+  } as any
+
+  it.each(["ideal", "bancontact", "creditcard", "applepay", "paypal"])(
+    "maakt een %s-betaling met webhook en terugkeer-URL",
+    async (method) => {
+      const { service, client } = makeWith(method)
+      const out = await service.initiatePayment(input)
+      expect(client.payments.create).toHaveBeenCalledTimes(1)
+      expect(client.payments.create.mock.calls[0][0]).toMatchObject({
+        method,
+        amount: { currency: "EUR", value: "18.95" },
+        webhookUrl: `https://api.example.test/hooks/payment/mollie_${method}`,
+        redirectUrl: "https://shop.example.test/be/checkout/mollie?cart_id=cart_01ABC",
+        locale: "nl_BE",
+      })
+      expect(out.status).toBe("pending")
+    }
+  )
+
+  it("Google Pay: eerst googlepay", async () => {
+    const { service, client } = makeWith("googlepay", "creditcard")
+    await service.initiatePayment(input)
+    expect(client.payments.create).toHaveBeenCalledTimes(1)
+    expect(client.payments.create.mock.calls[0][0].method).toBe("googlepay")
+  })
+
+  it("Google Pay: valt terug op creditcard als Mollie de methode weigert", async () => {
+    const { service, client, logger } = makeWith("googlepay", "creditcard")
+    const rejected = Object.assign(new Error("The payment method is invalid"), {
+      statusCode: 422,
+      field: "method",
+    })
+    client.payments.create.mockReset()
+    client.payments.create
+      .mockRejectedValueOnce(rejected)
+      .mockResolvedValueOnce({
+        id: "tr_cc",
+        status: "open",
+        method: "creditcard",
+        mode: "test",
+        amount: { value: "18.95", currency: "EUR" },
+        getCheckoutUrl: () => "https://www.mollie.com/checkout/cc",
+      })
+
+    const out = await service.initiatePayment(input)
+    expect(client.payments.create).toHaveBeenCalledTimes(2)
+    expect(client.payments.create.mock.calls[1][0].method).toBe("creditcard")
+    expect(out.data).toMatchObject({ id: "tr_cc", checkout_url: "https://www.mollie.com/checkout/cc" })
+    expect(logger.warn).toHaveBeenCalled()
+  })
+
+  it("andere fouten worden niet gemaskeerd door de terugval", async () => {
+    const { service, client } = makeWith("googlepay", "creditcard")
+    client.payments.create.mockReset()
+    client.payments.create.mockRejectedValueOnce(
+      Object.assign(new Error("Unauthorized"), { statusCode: 401 })
+    )
+    await expect(service.initiatePayment(input)).rejects.toThrow("Unauthorized")
+    expect(client.payments.create).toHaveBeenCalledTimes(1)
+  })
+
+  it("zonder terugval wordt een geweigerde methode gewoon een fout", async () => {
+    const { service, client } = makeWith("paypal")
+    client.payments.create.mockReset()
+    client.payments.create.mockRejectedValueOnce(
+      Object.assign(new Error("invalid method"), { statusCode: 422, field: "method" })
+    )
+    await expect(service.initiatePayment(input)).rejects.toThrow("invalid method")
+  })
+})

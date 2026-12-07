@@ -2,23 +2,26 @@ import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { rcAdminPwa } from "./rc-admin-pwa"
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
-// --- Betaling: Mollie (iDEAL, Bancontact, creditcard, Apple Pay) -----------
+// --- Betaling: Mollie --------------------------------------------------------
+// iDEAL, Bancontact, creditcard, Apple Pay, Google Pay en PayPal. GEEN Klarna:
+// alleen methodes die hier staan kunnen in de shop gekozen worden, ook als ze
+// in het Mollie-dashboard aan staan.
 // Alleen actief als MOLLIE_API_KEY gezet is (test_… eerst, later live_…).
 // Zonder key draait de backend zoals voorheen (alleen pp_system_default).
-// Provider-id's in Medusa: pp_mollie_ideal, pp_mollie_bancontact,
-// pp_mollie_creditcard en pp_mollie_applepay. Een provider is pas zichtbaar
+// Provider-id's in Medusa: pp_mollie_<id>. Een provider is pas zichtbaar
 // in de shop als hij in de admin aan een regio is gekoppeld (Settings →
 // Regions) én de methode in het Mollie-dashboard actief is.
 const MOLLIE_API_KEY = process.env.MOLLIE_API_KEY
 const BACKEND_URL = process.env.MEDUSA_BACKEND_URL || 'https://api.rcchoice.nl'
 const STOREFRONT_URL = process.env.STOREFRONT_URL || 'https://shop.rcchoice.nl'
 
-const mollieProvider = (id: string, method: string) => ({
+const mollieProvider = (id: string, method: string, fallbackMethod?: string) => ({
   resolve: './src/modules/mollie',
   id,
   options: {
     apiKey: MOLLIE_API_KEY,
     method,
+    fallbackMethod,
     providerId: id,
     backendUrl: BACKEND_URL,
     storefrontUrl: STOREFRONT_URL,
@@ -39,6 +42,11 @@ const paymentModule = MOLLIE_API_KEY
             // net als iDEAL: capturePayment hoeft niets extra te doen.
             mollieProvider('creditcard', 'creditcard'),
             mollieProvider('applepay', 'applepay'),
+            // Google Pay: Mollie toont het op de kaartpagina als browser en
+            // apparaat het kunnen. Eerst "googlepay"; weigert Mollie die
+            // methode, dan "creditcard" (kaartpagina met Google Pay-knop).
+            mollieProvider('googlepay', 'googlepay', 'creditcard'),
+            mollieProvider('paypal', 'paypal'),
           ],
         },
       },
