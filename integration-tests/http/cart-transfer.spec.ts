@@ -62,8 +62,8 @@ medusaIntegrationTestRunner({
 
         await createTaxRegionsWorkflow(container).run({
           input: [
-            { country_code: "nl", default_tax_rate: { name: "NL21", code: "NL21", rate: 21 } },
-            { country_code: "be", default_tax_rate: { name: "BE21", code: "BE21", rate: 21 } },
+            { country_code: "nl", provider_id: "tp_system", default_tax_rate: { name: "NL21", code: "NL21", rate: 21 } },
+            { country_code: "be", provider_id: "tp_system", default_tax_rate: { name: "BE21", code: "BE21", rate: 21 } },
           ],
         })
 
