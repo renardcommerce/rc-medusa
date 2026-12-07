@@ -2,10 +2,13 @@ import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { rcAdminPwa } from "./rc-admin-pwa"
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
-// --- Betaling: Mollie (iDEAL + Bancontact) -------------------------------
+// --- Betaling: Mollie (iDEAL, Bancontact, creditcard, Apple Pay) -----------
 // Alleen actief als MOLLIE_API_KEY gezet is (test_… eerst, later live_…).
 // Zonder key draait de backend zoals voorheen (alleen pp_system_default).
-// Provider-id's in Medusa: pp_mollie_ideal en pp_mollie_bancontact.
+// Provider-id's in Medusa: pp_mollie_ideal, pp_mollie_bancontact,
+// pp_mollie_creditcard en pp_mollie_applepay. Een provider is pas zichtbaar
+// in de shop als hij in de admin aan een regio is gekoppeld (Settings →
+// Regions) én de methode in het Mollie-dashboard actief is.
 const MOLLIE_API_KEY = process.env.MOLLIE_API_KEY
 const BACKEND_URL = process.env.MEDUSA_BACKEND_URL || 'https://api.rcchoice.nl'
 const STOREFRONT_URL = process.env.STOREFRONT_URL || 'https://shop.rcchoice.nl'
@@ -31,6 +34,11 @@ const paymentModule = MOLLIE_API_KEY
           providers: [
             mollieProvider('ideal', 'ideal'),
             mollieProvider('bancontact', 'bancontact'),
+            // Kaart en Apple Pay via de Mollie-betaalpagina (3-D Secure en
+            // Apple Pay-domein regelt Mollie). Status "paid" = afgeschreven,
+            // net als iDEAL: capturePayment hoeft niets extra te doen.
+            mollieProvider('creditcard', 'creditcard'),
+            mollieProvider('applepay', 'applepay'),
           ],
         },
       },
