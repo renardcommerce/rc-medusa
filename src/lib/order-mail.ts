@@ -4,7 +4,8 @@
 // onderdelen mee worden opgehaald: regels met detail (aantal), btw-regels,
 // kortingen en verzendmethodes. Zonder die velden gaf query.graph € 0,00 en
 // "1×" in de mail (bug 7-12-2026). Daarom dezelfde velden als de store-API
-// voor één order (defaultStoreRetrieveOrderFields).
+// voor één order (defaultStoreRetrieveOrderFields), maar in query.graph-
+// schrijfwijze: "items.*" in plaats van "*items" (dat geeft een ORM-fout).
 export const ORDER_MAIL_FIELDS = [
   "id",
   "display_id",
@@ -21,15 +22,15 @@ export const ORDER_MAIL_FIELDS = [
   "shipping_subtotal",
   "shipping_tax_total",
   "original_total",
-  "*credit_lines",
-  "*items",
-  "*items.tax_lines",
-  "*items.adjustments",
-  "*items.detail",
-  "*shipping_methods",
-  "*shipping_methods.tax_lines",
-  "*shipping_methods.adjustments",
-  "*shipping_address",
+  "credit_lines.*",
+  "items.*",
+  "items.tax_lines.*",
+  "items.adjustments.*",
+  "items.detail.*",
+  "shipping_methods.*",
+  "shipping_methods.tax_lines.*",
+  "shipping_methods.adjustments.*",
+  "shipping_address.*",
   "customer.has_account",
 ]
 

@@ -3,12 +3,12 @@ import { ORDER_MAIL_FIELDS, orderMailItems, orderMailTotals } from "../order-mai
 describe("orderbevestiging: velden en regels", () => {
   it("haalt alles op wat Medusa nodig heeft om totalen te berekenen", () => {
     for (const f of [
-      "*items",
-      "*items.detail",
-      "*items.tax_lines",
-      "*items.adjustments",
-      "*shipping_methods",
-      "*shipping_methods.tax_lines",
+      "items.*",
+      "items.detail.*",
+      "items.tax_lines.*",
+      "items.adjustments.*",
+      "shipping_methods.*",
+      "shipping_methods.tax_lines.*",
       "item_total",
       "total",
       "tax_total",
@@ -16,6 +16,10 @@ describe("orderbevestiging: velden en regels", () => {
     ]) {
       expect(ORDER_MAIL_FIELDS).toContain(f)
     }
+  })
+
+  it("gebruikt query.graph-schrijfwijze (geen '*items')", () => {
+    expect(ORDER_MAIL_FIELDS.filter((f) => f.startsWith("*"))).toEqual([])
   })
 
   it("aantal uit detail als quantity ontbreekt (was altijd '1×')", () => {
