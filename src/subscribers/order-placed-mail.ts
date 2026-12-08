@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { DELIVERY_TIME, MAILS_ENABLED, STOREFRONT_URL, countryPath, returnsUrl, shopUrl } from "../lib/mail-config"
+import { ORDER_MAIL_FIELDS, orderMailItems, orderMailTotals } from "../lib/order-mail"
 
 // Orderbevestiging (NL) via de Resend-notificatieprovider.
 export default async function orderPlacedMail({ event: { data }, container }: SubscriberArgs<{ id: string }>) {
@@ -12,14 +13,8 @@ export default async function orderPlacedMail({ event: { data }, container }: Su
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: [order] } = await query.graph({
     entity: "order",
-    fields: [
-      "id", "display_id", "email", "currency_code",
-      "item_total", "shipping_total", "discount_total", "tax_total", "total",
-      "items.title", "items.product_title", "items.quantity", "items.total",
-      "shipping_address.first_name", "shipping_address.last_name", "shipping_address.address_1",
-      "shipping_address.postal_code", "shipping_address.city", "shipping_address.country_code",
-      "customer.has_account",
-    ],
+    // Met regels, btw en kortingen: anders rekent Medusa geen totalen uit.
+    fields: ORDER_MAIL_FIELDS,
     filters: { id: data.id },
   })
   if (!order?.email) {
@@ -39,16 +34,8 @@ export default async function orderPlacedMail({ event: { data }, container }: Su
     data: {
       display_id: order.display_id,
       first_name: order.shipping_address?.first_name,
-      items: (order.items ?? []).map((i: any) => ({
-        title: i?.product_title && i?.title && i.title !== "Standaard" ? `${i.product_title} (${i.title})` : i?.product_title ?? i?.title,
-        quantity: i?.quantity,
-        total: i?.total,
-      })),
-      item_total: order.item_total,
-      shipping_total: order.shipping_total,
-      discount_total: order.discount_total,
-      tax_total: order.tax_total,
-      total: order.total,
+      items: orderMailItems((order as any).items),
+      ...orderMailTotals(order as any),
       currency_code: order.currency_code,
       shipping_address: order.shipping_address,
       delivery_time: DELIVERY_TIME,
