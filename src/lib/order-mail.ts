@@ -37,6 +37,7 @@ export const ORDER_MAIL_FIELDS = [
 type OrderItemLike = {
   title?: string | null
   product_title?: string | null
+  variant_title?: string | null
   quantity?: unknown
   detail?: { quantity?: unknown } | null
   total?: unknown
@@ -56,13 +57,24 @@ function toNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/**
+ * Naam voor de mail: productnaam, met de variant erachter als die iets zegt.
+ * Medusa zet in "title" al de productnaam; de variant staat in variant_title.
+ * (Voorheen kwam de productnaam dubbel in de mail, order #6.)
+ */
+export function orderMailItemTitle(i: OrderItemLike | null | undefined): string {
+  const name = (i?.product_title || i?.title || "").trim()
+  const variant = (i?.variant_title ?? "").trim()
+  if (!variant || variant === "Standaard" || variant === "Default variant" || variant === name) {
+    return name
+  }
+  return name ? `${name} (${variant})` : variant
+}
+
 /** Regels voor de mail: naam, aantal (ook uit detail) en regeltotaal incl. btw. */
 export function orderMailItems(items: OrderItemLike[] | null | undefined) {
   return (items ?? []).map((i) => ({
-    title:
-      i?.product_title && i?.title && i.title !== "Standaard"
-        ? `${i.product_title} (${i.title})`
-        : i?.product_title ?? i?.title ?? "",
+    title: orderMailItemTitle(i),
     quantity: toNumber(i?.quantity) ?? toNumber(i?.detail?.quantity) ?? 1,
     total: toNumber(i?.total),
   }))
