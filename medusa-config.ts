@@ -1,5 +1,6 @@
 import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { rcAdminPwa } from "./rc-admin-pwa"
+import { requiredSecret } from "./config-secrets"
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
 // --- Betaling: Mollie --------------------------------------------------------
@@ -137,8 +138,8 @@ module.exports = defineConfig({
       storeCors: process.env.STORE_CORS || 'http://localhost:8000',
       adminCors: process.env.ADMIN_CORS || 'http://localhost:9000',
       authCors: process.env.AUTH_CORS || 'http://localhost:9000',
-      jwtSecret: process.env.JWT_SECRET || "supersecret",
-      cookieSecret: process.env.COOKIE_SECRET || "supersecret",
+      jwtSecret: requiredSecret("JWT_SECRET"),
+      cookieSecret: requiredSecret("COOKIE_SECRET"),
     }
   },
   admin: {
