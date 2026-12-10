@@ -67,6 +67,13 @@ describe("ChannelDock HTTP-client (nep-fetch, geen netwerk)", () => {
     expect(calls).toHaveLength(2)
   })
 
+  it("onbekende EAN: hold_order meegestuurd; partial_success → failed_eans", async () => {
+    const { f, calls } = fakeFetch([{ status: 200, body: { response: "partial_success", order_id: 88213, order_products_failed: [{ ean: "8720000000001", reason: "unknown" }] } }])
+    const ref = await new HttpChannelDockClient(opts(f)).createOrder(ORDER)
+    expect(ref).toEqual({ id: "88213", status: "order", shipped: false, failed_eans: ["8720000000001"] })
+    expect(JSON.parse(calls[0].body!).unrecognized_product_policy).toBe("hold_order")
+  })
+
   it("fout als 200 met response=error (bv. dubbele seq_order_id) → exception", async () => {
     const { f } = fakeFetch([{ status: 200, body: { response: "error", message: "seq_order_id already exists" } }])
     await expect(new HttpChannelDockClient(opts(f)).createOrder(ORDER)).rejects.toThrow(/seq_order_id already exists/)

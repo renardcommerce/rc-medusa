@@ -128,6 +128,9 @@ export class HttpChannelDockClient implements ChannelDockClient {
     const r = await this.req("POST", CD_PATHS.orders, toCdPayload(input))
     const ref = fromCdOrder({ id: r?.order_id ?? r?.id, status: "order" })
     if (!ref.id) throw new Error("ChannelDock: geen order-id in antwoord")
+    // partial_success: order aangemaakt, maar onbekende regels → on-hold (hold_order).
+    const failed: any[] = Array.isArray(r?.order_products_failed) ? r.order_products_failed : []
+    if (failed.length) ref.failed_eans = failed.map((x) => String(x?.ean ?? x?.sku ?? x ?? "?"))
     return ref
   }
 
@@ -182,6 +185,9 @@ export function cdDate(iso: string): string {
  * - order_id = Medusa-order-id: daarmee vinden we hem terug (searchorder) en herkent de webhook onze orders.
  * - seq_order_id = "RC-<ordernummer>": uniek per seller, dus ChannelDock weigert zelf een tweede.
  * - Adres als shipping_address1/2: ChannelDock splitst straat en huisnummer zelf.
+ * - unrecognized_product_policy=hold_order: een EAN die ChannelDock niet kent → order wordt
+ *   aangemaakt maar on-hold gezet (in plaats van stil een lege regel). Kent hij géén enkele regel,
+ *   dan weigert ChannelDock de order (fout in de log; de vangnet-job probeert later opnieuw).
  */
 export function toCdPayload(o: CdOrderInput) {
   const addr = (prefix: "shipping" | "billing", a: CdOrderInput["shipping_address"]) => ({
@@ -199,6 +205,7 @@ export function toCdPayload(o: CdOrderInput) {
     order_id: o.reference,
     ...(o.display_id != null && String(o.display_id) !== "" ? { seq_order_id: `RC-${o.display_id}` } : {}),
     order_status: "order",
+    unrecognized_product_policy: "hold_order",
     order_date: cdDate(o.created_at),
     price_total: o.total,
     price_currency: o.currency,

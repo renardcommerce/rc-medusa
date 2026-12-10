@@ -241,11 +241,54 @@ export function lowStockMail(d: LowStockMailData): MailContent {
   return { subject, html, text }
 }
 
+export type ChannelDockAssignMailData = {
+  display_id: number | string | null
+  seq_order_id: string | null
+  cd_order_id: string
+  center_name: string
+  country: string
+  lines: { ean: string; title: string; quantity: number }[]
+  failed_eans: string[]
+  admin_url: string
+}
+
+/** Interne mail (fase 1): nieuwe webshoporder met de hand toewijzen aan E-Freight in ChannelDock. */
+export function channelDockAssignMail(d: ChannelDockAssignMailData): MailContent {
+  const nr = d.display_id != null ? `#${d.display_id}` : d.cd_order_id
+  const hold = Array.isArray(d.failed_eans) && d.failed_eans.length > 0
+  const subject = `${hold ? "ON HOLD – " : ""}Toewijzen aan ${d.center_name}: webshoporder ${nr}`
+  const lines = (Array.isArray(d.lines) ? d.lines : []).map((l) => `${l.quantity} × ${l.title} (EAN ${l.ean})`)
+  const zoek = d.seq_order_id ?? d.cd_order_id
+  const admin = safeUrl(d.admin_url)
+  const html = layout(
+    subject,
+    `<p>Nieuwe webshoporder <strong>${escapeHtml(nr)}</strong> staat in ChannelDock (order-id ${escapeHtml(d.cd_order_id)}, land ${escapeHtml(d.country)}).</p>
+${hold ? `<p style="color:#B42318"><strong>Let op:</strong> ChannelDock herkent deze EAN's niet; de order staat on-hold: ${escapeHtml(d.failed_eans.join(", "))}</p>` : ""}
+<ul style="padding-left:18px">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
+<p><strong>Toewijzen:</strong> ChannelDock → Orders → zoek <strong>${escapeHtml(zoek)}</strong> → "Assign to fulfillment center" → ${escapeHtml(d.center_name)}.</p>
+${admin ? button(admin, "Order in de webshop-admin") : ""}
+<p style="font-size:13px;color:${C.muted}">Interne melding (fase 1: auto-assign staat uit). Uitzetten: CHANNELDOCK_ASSIGN_ALERT=false.</p>`,
+    { preheader: subject }
+  )
+  const text = [
+    subject,
+    "",
+    `ChannelDock-order-id: ${d.cd_order_id} · land ${d.country}`,
+    ...(hold ? [`LET OP: on-hold, onbekende EAN's: ${d.failed_eans.join(", ")}`] : []),
+    ...lines,
+    "",
+    `Toewijzen: ChannelDock → Orders → zoek ${zoek} → "Assign to fulfillment center" → ${d.center_name}.`,
+    ...(admin ? [`Admin: ${admin}`] : []),
+  ].join("\n")
+  return { subject, html, text }
+}
+
 export const TEMPLATES = {
   "order-placed": (d: Record<string, unknown>) => orderPlacedMail(d as OrderMailData),
   "shipment-created": (d: Record<string, unknown>) => shipmentCreatedMail(d as ShipmentMailData),
   "password-reset": (d: Record<string, unknown>) => passwordResetMail(d as PasswordResetMailData),
   "low-stock": (d: Record<string, unknown>) => lowStockMail(d as LowStockMailData),
+  "channeldock-assign": (d: Record<string, unknown>) => channelDockAssignMail(d as ChannelDockAssignMailData),
 } as const
 
 export type TemplateName = keyof typeof TEMPLATES

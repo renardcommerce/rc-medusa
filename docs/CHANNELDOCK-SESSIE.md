@@ -46,6 +46,11 @@ ChannelDock-kant (R, klikroutes onder 5):
 - Orders via de API zijn "handmatige orders": ze hangen niet aan een verkoopkanaal (zo staat het in de docs). **De doorstuurregel naar E-Freight moet dus ook handmatige orders pakken.** Bevestigen in de sessie.
 - Een orderregel gaat alleen naar E-Freight als E-Freight genoeg voorraad heeft. Er is ook een dagelijkse afkaptijd per product.
 
+**Besluit R (11-12), doorsturen in twee fases:**
+- **Fase 1 (nu):** `auto_assign_orders` blijft UIT. R wijst elke webshoporder met de hand toe in ChannelDock ("Assign to fulfillment center" → E-Freight Forwarding BV). Medusa stuurt per nieuwe ChannelDock-order een interne mail naar service@ met het ordernummer, de zoekterm `RC-<nr>` en de klikroute. Een directe link naar de order in ChannelDock staat niet in de publieke docs; de mail linkt naar de order in de webshop-admin.
+- **Fase 2 (later, na check door regie):** auto-assign aan, alleen voor de 14 EAN's, met eerst de doorstuurregels "bol.com → do not forward" en "Amazon → do not forward" vóór "handmatig → E-Freight". Daarna `CHANNELDOCK_ASSIGN_ALERT=false`.
+- De seller-API heeft geen endpoint om een order aan een fulfilmentcenter toe te wijzen; Medusa doet dat dus nooit zelf.
+
 ## 4. Track & trace terug
 
 1. E-Freight verzendt.

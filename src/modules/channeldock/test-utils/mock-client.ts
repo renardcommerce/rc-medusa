@@ -7,6 +7,8 @@ export class MockChannelDock implements ChannelDockClient {
   stock: CdStockRecord[] = []
   delayMs = 0
   failStock = false
+  /** Simuleer partial_success: deze EAN's kent ChannelDock niet (order on-hold). */
+  unknownEans: string[] = []
   private seq = 1000
 
   private wait() {
@@ -22,7 +24,8 @@ export class MockChannelDock implements ChannelDockClient {
     await this.wait()
     const id = String(this.seq++)
     this.orders.set(id, { id, status: "open", shipped: false, input })
-    return { id, status: "open" }
+    const failed = input.lines.map((l) => l.ean).filter((e) => this.unknownEans.includes(e))
+    return failed.length ? { id, status: "open", failed_eans: failed } : { id, status: "open" }
   }
   async getOrder(id: string) {
     this.calls.get++

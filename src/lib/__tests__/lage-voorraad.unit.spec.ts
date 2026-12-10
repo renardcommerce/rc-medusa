@@ -39,3 +39,24 @@ describe("melding lage webshopvoorraad", () => {
     expect(m.text).toContain("UITVERKOCHT · Net op (E)")
   })
 })
+
+describe("interne toewijsmail ChannelDock (fase 1)", () => {
+  const base = {
+    display_id: 1001, seq_order_id: "RC-1001", cd_order_id: "88212", center_name: "E-Freight Forwarding BV", country: "NL",
+    lines: [{ ean: "8720648987786", title: "CAT8 <plat>", quantity: 2 }], failed_eans: [] as string[],
+    admin_url: "https://api.rcchoice.nl/app/orders/order_01TEST",
+  }
+  it("onderwerp, zoekterm en klikroute; titel geëscapet", () => {
+    const m = renderTemplate("channeldock-assign", base)
+    expect(m.subject).toBe("Toewijzen aan E-Freight Forwarding BV: webshoporder #1001")
+    expect(m.text).toContain('ChannelDock → Orders → zoek RC-1001 → "Assign to fulfillment center" → E-Freight Forwarding BV')
+    expect(m.text).toContain("2 × CAT8 <plat> (EAN 8720648987786)")
+    expect(m.html).toContain("CAT8 &lt;plat&gt;")
+    expect(m.html).toContain("https://api.rcchoice.nl/app/orders/order_01TEST")
+  })
+  it("on-hold bij onbekende EAN staat in het onderwerp", () => {
+    const m = renderTemplate("channeldock-assign", { ...base, failed_eans: ["8720000000001"] })
+    expect(m.subject).toMatch(/^ON HOLD – /)
+    expect(m.text).toContain("onbekende EAN's: 8720000000001")
+  })
+})

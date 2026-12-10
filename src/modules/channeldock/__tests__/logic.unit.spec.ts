@@ -1,5 +1,6 @@
 import { createHmac } from "crypto"
 import {
+  assignAlertData,
   META_CD_ORDER_ID,
   META_CD_SHIPMENTS,
   cancelOrder,
@@ -88,6 +89,29 @@ describe("ChannelDock: order → ChannelDock (idempotent)", () => {
     expect(cd.billing_address).toEqual(cd.shipping_address)
     expect(() => toCdOrder(baseOrder({ items: [{ title: "x", quantity: 1 }] }))).toThrow(/geen SKU/)
     expect(() => toCdOrder(baseOrder({ shipping_address: { first_name: "x" } }))).toThrow(/onvolledig/)
+  })
+})
+
+describe("ChannelDock: onbekende EAN en toewijsmail (fase 1)", () => {
+  it("onbekende EAN → order wel aangemaakt, resultaat noemt de EAN (on-hold)", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    client.unknownEans = ["8720648987786"]
+    expect(await syncOrder(db.order.id, deps)).toEqual({ action: "created", cd_order_id: "1000", failed_eans: ["8720648987786"] })
+    expect(client.calls.create).toBe(1)
+  })
+  it("maildata: ordernummer, zoekterm RC-nr, regels, admin-link; geen naam/adres van de klant", () => {
+    const d = assignAlertData(baseOrder(), { cd_order_id: "88212" }, "https://api.rcchoice.nl/", "E-Freight Forwarding BV")
+    expect(d).toEqual({
+      display_id: 1001,
+      seq_order_id: "RC-1001",
+      cd_order_id: "88212",
+      center_name: "E-Freight Forwarding BV",
+      country: "NL",
+      lines: [{ ean: "8720648987786", title: "CAT8 plat", quantity: 1 }],
+      failed_eans: [],
+      admin_url: "https://api.rcchoice.nl/app/orders/order_01TEST",
+    })
+    expect(JSON.stringify(d)).not.toMatch(/Sanne|Straat|1234 AB|klant@example/)
   })
 })
 
@@ -226,6 +250,10 @@ describe("ChannelDock: vlag en config", () => {
     expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true" }))).toBe(false)
     expect(isChannelDockReady(readChannelDockConfig({ CHANNELDOCK_ENABLED: "true", CHANNELDOCK_API_KEY: "k", CHANNELDOCK_API_SECRET: "s" }))).toBe(true)
     expect(readChannelDockConfig({ CHANNELDOCK_STOCK_BUFFER: "-3" }).stockBuffer).toBe(0)
+    // Toewijsmail: standaard aan (doet pas iets met CHANNELDOCK_ENABLED=true), uit te zetten
+    expect(readChannelDockConfig({}).assignAlert).toBe(true)
+    expect(readChannelDockConfig({}).assignAlertTo).toBe("service@renardcommerce.com")
+    expect(readChannelDockConfig({ CHANNELDOCK_ASSIGN_ALERT: "false" }).assignAlert).toBe(false)
   })
 })
 

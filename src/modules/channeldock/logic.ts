@@ -86,7 +86,7 @@ export function toCdOrder(o: MedusaOrderLike): CdOrderInput {
 export type SyncResult =
   | { action: "skipped"; reason: "not_paid" | "canceled" | "already_synced" }
   | { action: "linked_existing"; cd_order_id: string }
-  | { action: "created"; cd_order_id: string }
+  | { action: "created"; cd_order_id: string; failed_eans?: string[] }
 
 export type SyncDeps = {
   client: ChannelDockClient
@@ -119,7 +119,9 @@ export async function syncOrder(orderId: string, deps: SyncDeps): Promise<SyncRe
     const payload = toCdOrder(o)
     const created = await deps.client.createOrder(payload)
     await deps.saveCdOrderId(o.id, created.id)
-    return { action: "created", cd_order_id: created.id } as const
+    return created.failed_eans?.length
+      ? ({ action: "created", cd_order_id: created.id, failed_eans: created.failed_eans } as const)
+      : ({ action: "created", cd_order_id: created.id } as const)
   })
 }
 
@@ -149,6 +151,27 @@ export async function cancelOrder(
     throw e
   }
   return { action: "canceled", cd_order_id: cdId }
+}
+
+// ---------- Toewijsmail (fase 1: handmatig toewijzen) -----------------------
+
+/** Gegevens voor de interne mail "toewijzen aan E-Freight". Geen klantgegevens behalve het land. */
+export function assignAlertData(
+  o: Pick<MedusaOrderLike, "id" | "display_id" | "shipping_address" | "items">,
+  r: { cd_order_id: string; failed_eans?: string[] },
+  adminUrl: string,
+  centerName: string
+) {
+  return {
+    display_id: o.display_id ?? null,
+    seq_order_id: o.display_id != null && String(o.display_id) !== "" ? `RC-${o.display_id}` : null,
+    cd_order_id: r.cd_order_id,
+    center_name: centerName,
+    country: (o.shipping_address?.country_code ?? "").toUpperCase(),
+    lines: (o.items ?? []).map((i) => ({ ean: (i.variant_barcode ?? i.variant_sku ?? "").trim(), title: i.product_title ?? i.title ?? "", quantity: Number(i.quantity ?? 0) })),
+    failed_eans: r.failed_eans ?? [],
+    admin_url: `${adminUrl.replace(/\/+$/, "")}/app/orders/${o.id}`,
+  }
 }
 
 // ---------- Tracking (webhook) ------------------------------------------------
