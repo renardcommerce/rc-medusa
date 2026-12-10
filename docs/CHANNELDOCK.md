@@ -1,14 +1,15 @@
 # ChannelDock-koppeling (Medusa → ChannelDock → E-Freight)
 
-**Status: gebouwd en getest met mocks; staat UIT (`CHANNELDOCK_ENABLED=false`). Nog geen enkele echte API-call gedaan.**
+**Status: gebouwd volgens de publieke API-docs (docs.channeldock.com, nagekeken 11-12) en getest met mocks; staat UIT (`CHANNELDOCK_ENABLED=false`). Nog geen enkele echte API-call gedaan.**
 
 ## Wat het doet
 | Stroom | Trigger | Gedrag | Idempotent |
 |---|---|---|---|
 | Order → ChannelDock | `order.placed` + vangnet-job elke 15 min (orders laatste 7 dagen) | Alleen betaalde, niet-geannuleerde orders. CD-order-id in `order.metadata.channeldock_order_id` | Slot per order + metadata-check + zoeken op externe referentie (Medusa-order-id) vóór aanmaken. POST wordt nooit blind herhaald |
-| Annulering | `order.canceled` | Annuleert in CD **alleen als nog niet verzonden**; anders waarschuwing in log (handmatig → retour) | Status-check vooraf |
+| Annulering | `order.canceled` | Verwijdert de order in CD (`DELETE /orders`) **alleen als nog niet verzonden**. Weigert CD omdat de order al naar E-Freight is doorgezet → waarschuwing in de log, handmatig met E-Freight | Status-check vooraf |
 | Tracking terug | Webhook `POST https://api.rcchoice.nl/hooks/channeldock` | HMAC-handtekening verplicht. Fulfilment + zending in Medusa met track & trace → verzendmail (#7) | Zending-id in `order.metadata.channeldock_shipment_ids`; dubbele webhook = no-op |
-| Voorraad | Job elke 15 min, alleen met `CHANNELDOCK_STOCK_SYNC=true` | Absolute stand op Medusa-locatie "E-Freight" = **vrij E-Freight** (fysiek − gereserveerd − buffer, ≥ 0). LVB, onderweg en andere locaties tellen nooit mee | Absolute stand; tweede run = 0 wijzigingen. Storing bij CD → niets gewijzigd. SKU niet in CD → niet aangeraakt |
+| Voorraad | Job elke 15 min, alleen met `CHANNELDOCK_STOCK_SYNC=true` | **Alleen verlagen** (besluit R 11-12): nieuwe stand = min(huidige webshopstand, vrij E-Freight − buffer). Nooit verhogen of aanvullen; een nieuwe doos = handmatig met `voorraad-efreight.ts`. Vrij E-Freight = `available_stock` van fulfilmentcenter E-Freight; LVB, FBA en andere centers tellen nooit mee | Tweede run = 0 wijzigingen. Storing bij CD → niets gewijzigd. EAN niet in CD of niet bij E-Freight → niet aangeraakt |
+| Lage voorraad | Job dagelijks 07:00 UTC, alleen met `LOW_STOCK_ALERT=true` (standaard uit) | Mail naar `LOW_STOCK_ALERT_TO` met artikelen onder `LOW_STOCK_THRESHOLD` (10) beschikbaar, en artikelen die het afgelopen etmaal uitverkocht raakten | Eén mail per dag (idempotency-key per datum) |
 
 Oververkoop-guard: Medusa trekt eigen reserveringen (nog niet verzonden webshoporders) nog eens af van de stand → liever tijdelijk iets te weinig tonen dan oververkopen. Plus `manage_inventory=true`/`allow_backorder=false` (#10).
 
@@ -33,16 +34,15 @@ Oververkoop-guard: Medusa trekt eigen reserveringen (nog niet verzonden webshopo
 Sleutels: ChannelDock → Settings → API keys (seller: `channeldock.com/portal/public/settings/api_keys`). Aparte key voor de webshop.
 Webhook: ChannelDock → Settings → API & Webhooks → URL `https://api.rcchoice.nl/hooks/channeldock`, met secret.
 
-## ⚠️ Te verifiëren vóór aanzetten
+## API volgens de docs (11-12)
 
-**Update 11-12:** de API-docs zijn publiek (docs.channeldock.com). Punten 1–4 zijn nagekeken; de code wijkt op 9 punten af. Zie `docs/CHANNELDOCK-SESSIE.md` (eerst een code-PR, daarna pas aanzetten).
+Nagekeken in de publieke docs en zo gebouwd (`client.ts`, `logic.ts`):
+- Auth: headers `api-key` / `api-secret`, Basic auth als reserve. 1.000 calls per uur per key.
+- Order: `POST /seller/orders` ("manual order") met `order_id` = Medusa-order-id en `seq_order_id` = `RC-<ordernummer>` (uniek per seller). Zoeken: `POST /seller/searchorder` met `order_number`. Ophalen: `GET /seller/orders?page=1&id=`. Verwijderen: `DELETE /seller/orders` met `{id}`.
+- Voorraad: `GET /seller/inventory?eans=…&include_fulfillment_center_stock=true` (max 50 EAN's per call).
+- Webhook `shipment.created`: body `{event, payload}`; wij lezen `payload.id`, `payload.remote_order_id` (moet met `order_` beginnen), `payload.track_and_trace(_url)`, `payload.carrier_code`. Handtekening `X-Channeldock-Signature: sha256=<hex>`. ChannelDock wacht max 5 s op antwoord en probeert anders opnieuw (wij zijn idempotent).
 
-1. Paden in `src/modules/channeldock/client.ts` → `CD_PATHS` (alleen `/searchorder` is publiek bevestigd).
-2. Veldnamen order-body (`toCdPayload`) en antwoorden (`fromCdOrder`, `getStock`).
-3. Auth: headers `api_key`/`api_secret` en/of Basic auth (we sturen beide).
-4. Webhook: header `X-Channeldock-Signature` = HMAC-SHA256 hex van de body? Payload-velden (`parseShipmentEvent` is tolerant).
-5. Hoe CD de E-Freight-voorraad per locatie teruggeeft (naam van de locatie).
-6. Of E-Freight orders uit CD automatisch oppakt (bevestiging Renard/E-Freight).
+Nog te bevestigen in de sessie (zie `docs/CHANNELDOCK-SESSIE.md`): de exacte naam van het fulfilmentcenter (`center_name` → `CHANNELDOCK_STOCK_LOCATION`), de doorstuurregel voor handmatige orders naar E-Freight, en of een zending van het fulfilmentcenter ook een `shipment.created` naar de seller-webhook stuurt.
 
 ## Getest
 - 21 unit-tests met mock-ChannelDock en nep-fetch (dubbel/parallel event, crash-herstel, onbetaald, annulering vóór/na verzending, handtekening, payload, dubbele zending, voorraad alleen E-Freight/buffer/onbekende SKU, 429/500-gedrag, geen blinde POST-retry).
@@ -53,7 +53,7 @@ Webhook: ChannelDock → Settings → API & Webhooks → URL `https://api.rcchoi
 1. Keys + webhook-secret in Coolify, `CHANNELDOCK_ENABLED=true`, `CHANNELDOCK_STOCK_SYNC=false`.
 2. Eén testorder (eigen adres) → precies één order in CD, juiste EAN/aantal.
 3. E-Freight verzendt → webhook → zending + verzendmail.
-4. Voorraadsync eerst dry-run (script), daarna `CHANNELDOCK_STOCK_SYNC=true`.
+4. Voorraadsync eerst dry-run (script `channeldock-voorraad.ts`, toont alleen verlagingen), daarna `CHANNELDOCK_STOCK_SYNC=true`.
 Rollback: `CHANNELDOCK_ENABLED=false` + redeploy.
 
 ## Noodrem voorraad

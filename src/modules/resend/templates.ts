@@ -223,10 +223,29 @@ ${button(url, "Nieuw wachtwoord instellen")}
   return { subject, html, text }
 }
 
+export type LowStockMailData = { threshold: number; rows: { sku: string; title: string; available: number; soldOut: boolean }[] }
+
+/** Interne melding (niet voor klanten): artikelen met lage webshopvoorraad. */
+export function lowStockMail(d: LowStockMailData): MailContent {
+  const rows = Array.isArray(d.rows) ? d.rows : []
+  const subject = `Lage webshopvoorraad: ${rows.length} artikel${rows.length === 1 ? "" : "en"} onder ${d.threshold}`
+  const line = (r: LowStockMailData["rows"][number]) => `${r.soldOut ? "UITVERKOCHT" : `${r.available} st`} · ${r.title} (${r.sku})`
+  const html = layout(
+    subject,
+    `<p>Deze artikelen staan in de webshop onder de ${escapeHtml(d.threshold)} stuks (beschikbaar = voorraad min open orders):</p>
+<ul style="padding-left:18px">${rows.map((r) => `<li>${escapeHtml(line(r))}</li>`).join("")}</ul>
+<p style="font-size:13px;color:${C.muted}">Een nieuwe doos toewijzen is een handmatig besluit (voorraadscript). Deze melding stuurt de webshop elke ochtend zolang er iets te melden is.</p>`,
+    { preheader: subject }
+  )
+  const text = [subject, "", ...rows.map(line), "", "Een nieuwe doos toewijzen is een handmatig besluit (voorraadscript)."].join("\n")
+  return { subject, html, text }
+}
+
 export const TEMPLATES = {
   "order-placed": (d: Record<string, unknown>) => orderPlacedMail(d as OrderMailData),
   "shipment-created": (d: Record<string, unknown>) => shipmentCreatedMail(d as ShipmentMailData),
   "password-reset": (d: Record<string, unknown>) => passwordResetMail(d as PasswordResetMailData),
+  "low-stock": (d: Record<string, unknown>) => lowStockMail(d as LowStockMailData),
 } as const
 
 export type TemplateName = keyof typeof TEMPLATES

@@ -7,7 +7,7 @@ import { getChannelDockClient } from "../modules/channeldock/runtime"
 
 // Elke 15 min: (1) betaalde orders van de laatste 7 dagen die nog niet in ChannelDock staan
 // alsnog doorzetten (vangnet voor gemiste/mislukte events, idempotent);
-// (2) voorraad bijwerken als CHANNELDOCK_STOCK_SYNC=true. Uit zolang CHANNELDOCK_ENABLED != true.
+// (2) webshopvoorraad alleen verlagen (nooit aanvullen) als CHANNELDOCK_STOCK_SYNC=true. Uit zolang CHANNELDOCK_ENABLED != true.
 export default async function channelDockSync(container: MedusaContainer) {
   const client = getChannelDockClient(container)
   if (!client) return
@@ -37,7 +37,7 @@ export default async function channelDockSync(container: MedusaContainer) {
       const r = await runStockSync(container, client, { cdLocation: cfg.stockLocationName, medusaLocation: cfg.medusaLocationName, buffer: cfg.stockBuffer, apply: true })
       const blocked = (r as { blocked?: string }).blocked
       if (blocked) logger.error(`[channeldock] voorraad NIET bijgewerkt: ${blocked}`)
-      else logger.info(`[channeldock] voorraad: ${r.changes.length} gewijzigd, ${r.missing.length} niet in ChannelDock${r.missing.length ? ` (${r.missing.slice(0, 10).join(", ")})` : ""}`)
+      else logger.info(`[channeldock] voorraad: ${r.changes.length} verlaagd, ${r.missing.length} niet in ChannelDock${r.missing.length ? ` (${r.missing.slice(0, 10).join(", ")})` : ""}`)
     } catch (e: any) {
       logger.error(`[channeldock] voorraadsync mislukt, niets gewijzigd: ${e?.message ?? e}`)
     }

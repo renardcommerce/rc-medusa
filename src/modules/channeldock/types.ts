@@ -1,5 +1,5 @@
-// Interne types voor de ChannelDock-koppeling. Bewust los van de (niet-publieke)
-// ChannelDock-veldnamen: de vertaling zit alleen in client.ts.
+// Interne types voor de ChannelDock-koppeling. Bewust los van de ChannelDock-veldnamen
+// (publieke docs: docs.channeldock.com): de vertaling zit alleen in client.ts.
 
 export type CdOrderLine = { sku: string; ean: string; title: string; quantity: number; unit_price: number; weight_g?: number | null }
 
@@ -33,10 +33,10 @@ export type CdOrderRef = { id: string; status?: string | null; shipped?: boolean
 
 /** Eén voorraadregel zoals ChannelDock die per locatie/soort teruggeeft (genormaliseerd). */
 export type CdStockRecord = {
-  sku: string
-  location: string // bv. "E-Freight", "LVB", "onderweg"
-  stock: number // fysiek aanwezig
-  reserved?: number // al toegewezen aan orders
+  sku: string // EAN (bij ons is SKU = EAN)
+  location: string // naam van het fulfilmentcenter, bv. "E-Freight"
+  stock: number // vrij (available_stock)
+  reserved?: number // al toegewezen aan orders (ChannelDock rekent dit al in available_stock)
 }
 
 export type CdShipmentEvent = {

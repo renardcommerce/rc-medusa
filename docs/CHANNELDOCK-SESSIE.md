@@ -5,7 +5,7 @@ Bron: de publieke API-docs van ChannelDock (docs.channeldock.com, Postman-collec
 
 ## 1. Conclusie
 
-De koppeling uit `docs/CHANNELDOCK.md` is gebouwd op aannames. Op 9 punten wijken de echte docs daarvan af. **Eerst een code-PR (C), daarna pas sleutels en aanzetten.** Zonder die PR maakt de koppeling geen orders aan en negeert ze alle track & trace.
+De koppeling uit `docs/CHANNELDOCK.md` was gebouwd op aannames. Op 9 punten wijken de echte docs daarvan af. **Update: alle 9 punten zijn aangepast in de code-PR "channeldock volgens de API-docs" (koppeling blijft UIT).**
 
 | # | Onderdeel | Nu in de code | Volgens de docs | Gevolg als we niets doen |
 |---|---|---|---|---|
@@ -21,23 +21,17 @@ De koppeling uit `docs/CHANNELDOCK.md` is gebouwd op aannames. Op 9 punten wijke
 
 Wat al klopt: handtekening `X-Channeldock-Signature: sha256=<hex>` (HMAC-SHA256 van de ruwe body), retries alleen op GET, slot per order, noodrem voorraad.
 
-## 2. Voorraad mét maximum per artikel (nieuw, moet in de code-PR)
+## 2. Voorraad: alleen verlagen (besluit R 11-12)
 
-De huidige sync zet elke SKU die ChannelDock kent op "vrij E-Freight − buffer". Dat zou:
-- de 152 niet-bestelbare artikelen weer bestelbaar maken zodra E-Freight er iets van heeft;
-- bij de 14 artikelen méér tonen dan 1 doos, en de dichte doos voor LVB aanspreken.
+- De webshopvoorraad is een **eenmalige** toewijzing: 1 doos per artikel.
+- De sync mag die alleen **verlagen**: als E-Freight minder vrij heeft dan de webshop. Nieuwe stand = min(huidige webshopstand, vrij E-Freight − buffer).
+- **Nooit verhogen of aanvullen.** Een nieuwe doos is een handmatig besluit van R (`voorraad-efreight.ts` met een CSV).
+- Gevolg: de 152 artikelen op 0 blijven 0, ook als E-Freight voorraad heeft.
+- EAN niet in ChannelDock, of niet gekoppeld aan E-Freight: niet aangeraakt, wel gemeld in de log.
+- De noodrem blijft: zakt meer dan de helft ineens naar 0, dan gebeurt er niets.
+- Melding bij lage voorraad: ingebouwd als optie, staat UIT (`LOW_STOCK_ALERT=true` om aan te zetten, drempel `LOW_STOCK_THRESHOLD`, standaard 10).
 
-Voorstel (C bouwt, R beslist de twee keuzes hieronder):
-- Per variant twee waarden in Medusa (`metadata`, gezet met een CSV-script zoals `voorraad-efreight.ts`; de aantallen komen dus niet in deze publieke repo):
-  - `webshop_max` = maximum in de webshop (nu: 1 doos);
-  - `lvb_reserve` = wat altijd bij E-Freight blijft liggen (nu: 1 doos).
-- Webshopstand = `min(webshop_max, max(0, beschikbaar E-Freight − lvb_reserve))`.
-- **Varianten zonder `webshop_max` raakt de sync niet aan.** Ze blijven op 0, ook als E-Freight voorraad heeft.
-- De noodrem blijft.
-
-Keuzes voor R:
-1. **Aanvullen of eenmalig?** Aanvullen: de webshop wordt steeds weer bijgevuld tot 1 doos zolang E-Freight genoeg heeft. Eenmalig: de webshop verkoopt 1 doos en staat dan op 0 tot R een nieuwe stand zet. Advies C: aanvullen, want dan hoef je niets bij te houden. De `lvb_reserve` beschermt de LVB-doos.
-2. **Telt de `available_stock` van E-Freight al de open bol-, LVB- en Amazon-orders mee?** Te bevestigen bij ChannelDock. Zo niet, dan zet je `lvb_reserve` iets ruimer.
+Nog te bevestigen bij ChannelDock: telt `available_stock` van E-Freight de open bol-, LVB- en Amazon-orders al mee?
 
 ## 3. Order → E-Freight, precies 1 keer
 

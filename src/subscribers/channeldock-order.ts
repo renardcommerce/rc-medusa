@@ -16,6 +16,9 @@ export default async function channelDockOrder({ event: { name, data }, containe
       if (r.action === "skipped" && r.reason === "already_shipped") {
         logger.warn(`[channeldock] ${data.id} is al verzonden door E-Freight — annulering NIET doorgezet, handmatig afhandelen (retour).`)
       }
+      if (r.action === "manual") {
+        logger.warn(`[channeldock] ${data.id}: ${r.message}`)
+      }
     } else {
       const r = await handleOrderPlaced(container, data.id, client)
       logger.info(`[channeldock] order ${data.id}: ${JSON.stringify(r)}`)
