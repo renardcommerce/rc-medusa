@@ -33,7 +33,10 @@ Oververkoop-guard: Medusa trekt eigen reserveringen (nog niet verzonden webshopo
 Sleutels: ChannelDock → Settings → API keys (seller: `channeldock.com/portal/public/settings/api_keys`). Aparte key voor de webshop.
 Webhook: ChannelDock → Settings → API & Webhooks → URL `https://api.rcchoice.nl/hooks/channeldock`, met secret.
 
-## ⚠️ Te verifiëren vóór aanzetten (ChannelDock Postman-docs, achter login)
+## ⚠️ Te verifiëren vóór aanzetten
+
+**Update 11-12:** de API-docs zijn publiek (docs.channeldock.com). Punten 1–4 zijn nagekeken; de code wijkt op 9 punten af. Zie `docs/CHANNELDOCK-SESSIE.md` (eerst een code-PR, daarna pas aanzetten).
+
 1. Paden in `src/modules/channeldock/client.ts` → `CD_PATHS` (alleen `/searchorder` is publiek bevestigd).
 2. Veldnamen order-body (`toCdPayload`) en antwoorden (`fromCdOrder`, `getStock`).
 3. Auth: headers `api_key`/`api_secret` en/of Basic auth (we sturen beide).
