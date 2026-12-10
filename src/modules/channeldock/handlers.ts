@@ -1,7 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { batchInventoryItemLevelsWorkflow, createOrderFulfillmentWorkflow, createOrderShipmentWorkflow } from "@medusajs/medusa/core-flows"
-import { META_CD_ORDER_ID, META_CD_SHIPMENTS, cancelOrder, computeFreeStock, decideShipment, planStockLevels, stockPlanBlockReason, syncOrder, type MedusaOrderLike } from "./logic"
+import { readChannelDockConfig } from "./config"
+import { MAILS_ENABLED } from "../../lib/mail-config"
+import { META_CD_ORDER_ID, META_CD_SHIPMENTS, assignAlertData, cancelOrder, computeFreeStock, decideShipment, planStockLevels, stockPlanBlockReason, syncOrder, type MedusaOrderLike } from "./logic"
 import type { CdShipmentEvent, ChannelDockClient } from "./types"
 
 // Koppelt de pure logica aan Medusa (query, order-module, workflows, locking).
@@ -39,12 +41,45 @@ function lockFn(container: MedusaContainer) {
 }
 
 export async function handleOrderPlaced(container: MedusaContainer, orderId: string, client: ChannelDockClient) {
-  return syncOrder(orderId, {
+  const r = await syncOrder(orderId, {
     client,
     withLock: lockFn(container),
     loadOrder: (id) => loadOrder(container, id),
     saveCdOrderId: (id, cd) => mergeMetadata(container, id, { [META_CD_ORDER_ID]: cd }),
   })
+  if (r.action === "created") await sendAssignAlert(container, orderId, r)
+  return r
+}
+
+/**
+ * Fase 1 (besluit R 11-12): auto-assign staat UIT, R wijst elke webshoporder met de hand toe.
+ * Daarom een interne mail per nieuw aangemaakte ChannelDock-order. Mislukt de mail, dan
+ * gaat de order gewoon door (alleen een fout in de log). Eén mail per order (idempotency-key).
+ */
+async function sendAssignAlert(container: MedusaContainer, orderId: string, r: { cd_order_id: string; failed_eans?: string[] }) {
+  const cfg = readChannelDockConfig()
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  if (!cfg.assignAlert) return
+  if (!MAILS_ENABLED) {
+    logger.warn(`[channeldock] toewijsmail overgeslagen (RESEND_API_KEY ontbreekt) voor ${orderId}`)
+    return
+  }
+  try {
+    const o = await loadOrder(container, orderId)
+    const adminUrl = process.env.MEDUSA_BACKEND_URL || "https://api.rcchoice.nl"
+    await container.resolve(Modules.NOTIFICATION).createNotifications({
+      to: cfg.assignAlertTo,
+      channel: "email",
+      template: "channeldock-assign",
+      trigger_type: "channeldock.order.created",
+      resource_id: orderId,
+      resource_type: "order",
+      idempotency_key: `channeldock-assign-${orderId}`,
+      data: assignAlertData(o, r, adminUrl, cfg.stockLocationName),
+    })
+  } catch (e: any) {
+    logger.error(`[channeldock] toewijsmail voor ${orderId} mislukt: ${e?.message ?? e} (order staat wel in ChannelDock: ${r.cd_order_id})`)
+  }
 }
 
 export async function handleOrderCanceled(container: MedusaContainer, orderId: string, client: ChannelDockClient) {

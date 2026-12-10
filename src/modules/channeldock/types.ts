@@ -29,7 +29,13 @@ export type CdOrderInput = {
   total: number
 }
 
-export type CdOrderRef = { id: string; status?: string | null; shipped?: boolean }
+export type CdOrderRef = {
+  id: string
+  status?: string | null
+  shipped?: boolean
+  /** EAN's die ChannelDock niet herkende; de order staat dan on-hold (unrecognized_product_policy=hold_order). */
+  failed_eans?: string[]
+}
 
 /** Eén voorraadregel zoals ChannelDock die per locatie/soort teruggeeft (genormaliseerd). */
 export type CdStockRecord = {

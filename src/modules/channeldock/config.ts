@@ -15,6 +15,9 @@ export type ChannelDockConfig = {
   stockBuffer: number
   /** Voorraadsync apart aan/uit, ook als orders al lopen. */
   stockSyncEnabled: boolean
+  /** Fase 1: interne mail per nieuwe webshoporder "toewijzen aan E-Freight". Alleen actief als de koppeling aan staat. */
+  assignAlert: boolean
+  assignAlertTo: string
 }
 
 export function readChannelDockConfig(env: NodeJS.ProcessEnv = process.env): ChannelDockConfig {
@@ -29,6 +32,9 @@ export function readChannelDockConfig(env: NodeJS.ProcessEnv = process.env): Cha
     medusaLocationName: env.MEDUSA_STOCK_LOCATION || "E-Freight",
     stockBuffer: Number.isInteger(buffer) && buffer >= 0 ? buffer : 0,
     stockSyncEnabled: env.CHANNELDOCK_STOCK_SYNC === "true",
+    // Standaard aan (fase 1), maar doet pas iets als CHANNELDOCK_ENABLED=true. Fase 2: op false.
+    assignAlert: env.CHANNELDOCK_ASSIGN_ALERT !== "false",
+    assignAlertTo: (env.CHANNELDOCK_ASSIGN_ALERT_TO || "service@renardcommerce.com").trim(),
   }
 }
 
