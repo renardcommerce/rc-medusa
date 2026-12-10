@@ -125,6 +125,7 @@ export async function syncOrder(orderId: string, deps: SyncDeps): Promise<SyncRe
 
 export type CancelResult =
   | { action: "skipped"; reason: "not_synced" | "already_shipped" | "not_found" }
+  | { action: "manual"; cd_order_id: string; message: string }
   | { action: "canceled"; cd_order_id: string }
 
 /** Annuleren in ChannelDock, maar nooit als er al verzonden is. */
@@ -137,7 +138,16 @@ export async function cancelOrder(
   const cd = await client.getOrder(cdId)
   if (!cd) return { action: "skipped", reason: "not_found" }
   if (cd.shipped) return { action: "skipped", reason: "already_shipped" }
-  await client.cancelOrder(cdId)
+  try {
+    await client.cancelOrder(cdId)
+  } catch (e: any) {
+    // ChannelDock weigert verwijderen zodra de order naar het fulfilmentcenter is doorgezet.
+    const status = Number(e?.status ?? 0)
+    if (status >= 200 && status < 500 && status !== 401 && status !== 403 && status !== 429) {
+      return { action: "manual", cd_order_id: cdId, message: `ChannelDock weigert verwijderen (${String(e?.message ?? "").slice(0, 160)}); regel annulering of retour met E-Freight` }
+    }
+    throw e
+  }
   return { action: "canceled", cd_order_id: cdId }
 }
 
@@ -145,7 +155,8 @@ export async function cancelOrder(
 
 /**
  * Handtekening controleren: HMAC-SHA256 (hex) van de ruwe body met het webhook-secret.
- * ⚠️ Exacte methode van ChannelDock (header `X-Channeldock-Signature`) nog te verifiëren.
+ * Header `X-Channeldock-Signature: sha256=<hex>` (publieke docs, 11-12). Het oude veld
+ * `signature` in de body is verouderd en wordt genegeerd.
  */
 export function verifySignature(rawBody: Buffer | string, signature: string | undefined | null, secret: string): boolean {
   if (!signature || !secret) return false
@@ -165,23 +176,28 @@ const pick = (o: any, keys: string[]): string | null => {
 }
 
 /**
- * Webhook-payload → genormaliseerde zending. Tolerant voor veldnamen omdat de
- * ChannelDock-payload niet publiek gedocumenteerd is (⚠️ verifiëren met een echte test-webhook).
+ * Webhook → genormaliseerde zending. ChannelDock stuurt `{ event, payload }`; alleen
+ * `shipment.created` is voor ons. `payload.remote_order_id` is het order_id dat wij meestuurden
+ * (= Medusa-order-id, begint met "order_"); bol-, Amazon- en andere orders hebben iets anders
+ * en worden genegeerd. `payload.order_id` is het ChannelDock-id: dat gebruiken we niet.
  */
 export function parseShipmentEvent(body: any): CdShipmentEvent | null {
-  const order_reference = pick(body, [
-    "order.external_reference", "order.reference", "order.order_reference", "external_reference", "reference", "order_reference",
-  ])
-  const shipment_id = pick(body, ["shipment.id", "shipment_id", "id"])
+  if (!body || typeof body !== "object") return null
+  if (body.event != null && body.event !== "shipment.created") return null
+  const p = body.payload && typeof body.payload === "object" ? body.payload : null
+  if (!p) return null
+  const order_reference = pick(p, ["remote_order_id"])
+  const shipment_id = pick(p, ["id"])
   if (!order_reference || !order_reference.startsWith("order_") || !shipment_id) return null
-  const url = pick(body, ["shipment.track_and_trace_url", "shipment.tracking_url", "track_and_trace_url", "tracking_url"])
+  const url = pick(p, ["track_and_trace_url"])
+  const firstTrack = Array.isArray(p.track_and_traces) ? p.track_and_traces.find((t: unknown) => t != null && String(t).trim() !== "") : null
   return {
-    event_id: pick(body, ["event_id", "webhook_id", "event.id"]),
+    event_id: null,
     order_reference,
     shipment_id,
-    tracking_number: pick(body, ["shipment.track_and_trace", "shipment.tracking_number", "track_and_trace", "tracking_number", "tracking_code"]),
+    tracking_number: pick(p, ["track_and_trace"]) ?? (firstTrack != null ? String(firstTrack).trim() : null),
     tracking_url: url && /^https:\/\//i.test(url) ? url : null,
-    carrier: pick(body, ["shipment.carrier", "carrier", "shipment.shipping_method"]),
+    carrier: pick(p, ["carrier_code", "shipment_method"]),
   }
 }
 
@@ -204,9 +220,9 @@ export function decideShipment(
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
 
 /**
- * Vrije E-Freight-voorraad per SKU: alleen records van de E-Freight-locatie,
- * fysiek minus gereserveerd, minus buffer, nooit negatief.
- * LVB, onderweg en andere locaties tellen NOOIT mee.
+ * Vrije E-Freight-voorraad per EAN: alleen het fulfilmentcenter E-Freight
+ * (available_stock), minus buffer, nooit negatief.
+ * LVB, FBA, onderweg en andere centers tellen NOOIT mee.
  */
 export function computeFreeStock(records: CdStockRecord[], locationName: string, buffer = 0): Map<string, number> {
   const out = new Map<string, number>()
@@ -226,11 +242,14 @@ export function computeFreeStock(records: CdStockRecord[], locationName: string,
 export type StockPlanRow = { sku: string; inventory_item_id: string; from: number; to: number }
 
 /**
- * Voorraadcorrectie plannen (absolute stand). Oververkoop-guard:
- * - SKU's die ChannelDock niet teruggeeft: NIET wijzigen (geen gok), wel melden;
- * - nieuwe stand = vrije ChannelDock-voorraad (Medusa trekt eigen reserveringen er nog vanaf:
- *   liever tijdelijk iets te weinig tonen dan oververkopen);
- * - alleen regels die echt veranderen.
+ * Voorraadcorrectie plannen. Regel (besluit R 11-12): de webshopvoorraad is een
+ * vaste toewijzing (eenmalig 1 doos per artikel). De sync mag die alleen VERLAGEN,
+ * als E-Freight minder vrij heeft dan de webshop. Nooit verhogen of aanvullen:
+ * een nieuwe doos is een handmatig besluit (scripts/voorraad-efreight.ts).
+ * - EAN's die ChannelDock niet teruggeeft (of zonder E-Freight-regel): NIET wijzigen, wel melden;
+ * - nieuwe stand = min(huidige stand, vrij E-Freight). Medusa trekt eigen reserveringen
+ *   daar nog vanaf: liever tijdelijk iets te weinig tonen dan oververkopen;
+ * - alleen regels die echt lager worden.
  */
 export function planStockLevels(
   medusa: { sku: string; inventory_item_id: string; stocked_quantity: number }[],
@@ -243,8 +262,9 @@ export function planStockLevels(
       missing.push(m.sku)
       continue
     }
-    const to = free.get(m.sku)!
-    if (to !== m.stocked_quantity) changes.push({ sku: m.sku, inventory_item_id: m.inventory_item_id, from: m.stocked_quantity, to })
+    const from = Math.max(0, Math.floor(Number(m.stocked_quantity) || 0))
+    const to = Math.min(from, free.get(m.sku)!)
+    if (to < from) changes.push({ sku: m.sku, inventory_item_id: m.inventory_item_id, from, to })
   }
   return { changes, missing }
 }

@@ -105,6 +105,24 @@ describe("ChannelDock: annulering", () => {
     expect(await cancelOrder(db.order, client)).toEqual({ action: "skipped", reason: "already_shipped" })
     expect(client.calls.cancel).toBe(0)
   })
+  it("ChannelDock weigert verwijderen (al doorgezet naar E-Freight) → handmatig, geen crash", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    await syncOrder(db.order.id, deps)
+    client.cancelOrder = async () => {
+      throw Object.assign(new Error("Order is synced to a fulfillment center"), { status: 200 })
+    }
+    const r = await cancelOrder(db.order, client)
+    expect(r.action).toBe("manual")
+    expect((r as any).message).toMatch(/E-Freight/)
+  })
+  it("storing bij annuleren (500) wordt doorgegooid, niet als 'handmatig' gezien", async () => {
+    const { db, client, deps } = harness(baseOrder())
+    await syncOrder(db.order.id, deps)
+    client.cancelOrder = async () => {
+      throw Object.assign(new Error("boom"), { status: 500 })
+    }
+    await expect(cancelOrder(db.order, client)).rejects.toThrow("boom")
+  })
   it("niets te doen als de order nooit naar ChannelDock ging", async () => {
     const client = new MockChannelDock()
     expect(await cancelOrder({ id: "order_x", metadata: {} }, client)).toEqual({ action: "skipped", reason: "not_synced" })
@@ -113,7 +131,16 @@ describe("ChannelDock: annulering", () => {
 
 describe("ChannelDock: tracking terug (webhook)", () => {
   const secret = "whsec_test"
-  const body = JSON.stringify({ event_id: "ev1", order: { external_reference: "order_01TEST" }, shipment: { id: "sh_1", track_and_trace: "3SABC", track_and_trace_url: "https://jouw.postnl.nl/track/3SABC", carrier: "PostNL" } })
+  // Vorm volgens de publieke docs (shipment.created, Webhook delivery-voorbeeld).
+  const body = JSON.stringify({
+    event: "shipment.created",
+    payload: {
+      id: 7701, order_id: 88210, remote_order_id: "order_01TEST", seq_order_id: "RC-1001", status: "registered",
+      shipment_method: "PostNL Pakket NL", carrier_code: "postnl", track_and_trace: "3SABC", track_and_traces: ["3SABC"],
+      track_and_trace_url: "https://jouw.postnl.nl/track/3SABC", order_products: [{ ean: "8720648987786", quantity: 1 }],
+    },
+    signature: "legacy",
+  })
   it("handtekening: juist → ok, fout/leeg → geweigerd", () => {
     const sig = createHmac("sha256", secret).update(body).digest("hex")
     expect(verifySignature(body, sig, secret)).toBe(true)
@@ -123,21 +150,31 @@ describe("ChannelDock: tracking terug (webhook)", () => {
     expect(verifySignature(body + " ", sig, secret)).toBe(false)
   })
   it("payload → zending; onveilige URL genegeerd; vreemde referentie geweigerd", () => {
-    expect(parseShipmentEvent(JSON.parse(body))).toEqual({ event_id: "ev1", order_reference: "order_01TEST", shipment_id: "sh_1", tracking_number: "3SABC", tracking_url: "https://jouw.postnl.nl/track/3SABC", carrier: "PostNL" })
-    expect(parseShipmentEvent({ reference: "order_1", shipment_id: "s", tracking_url: "javascript:alert(1)" })?.tracking_url).toBeNull()
-    expect(parseShipmentEvent({ reference: "bol-123", shipment_id: "s" })).toBeNull()
+    expect(parseShipmentEvent(JSON.parse(body))).toEqual({ event_id: null, order_reference: "order_01TEST", shipment_id: "7701", tracking_number: "3SABC", tracking_url: "https://jouw.postnl.nl/track/3SABC", carrier: "postnl" })
+    const ev = (payload: any, event = "shipment.created") => ({ event, payload })
+    expect(parseShipmentEvent(ev({ id: 1, remote_order_id: "order_1", track_and_trace_url: "javascript:alert(1)" }))?.tracking_url).toBeNull()
+    // bol/Amazon-order (ander order_id) → negeren
+    expect(parseShipmentEvent(ev({ id: 1, remote_order_id: "1234567890" }))).toBeNull()
+    // ander event → negeren
+    expect(parseShipmentEvent(ev({ id: 1, remote_order_id: "order_1" }, "order.updated"))).toBeNull()
+    // oude vorm (velden bovenaan, zonder envelope) → negeren
+    expect(parseShipmentEvent({ reference: "order_1", shipment_id: "s" })).toBeNull()
+    // ChannelDock-id (payload.order_id) is NIET onze referentie
+    expect(parseShipmentEvent(ev({ id: 1, order_id: "order_1" }))).toBeNull()
+    // alleen track_and_traces gevuld
+    expect(parseShipmentEvent(ev({ id: 2, remote_order_id: "order_1", track_and_traces: ["", "3SXYZ"] }))?.tracking_number).toBe("3SXYZ")
   })
   it("dezelfde zending twee keer → één keer verwerken", () => {
     const ev = parseShipmentEvent(JSON.parse(body))!
     const o = { status: "pending", metadata: { [META_CD_ORDER_ID]: "1000" } as Record<string, unknown> }
     expect(decideShipment(o, ev)).toEqual({ action: "create" })
-    o.metadata[META_CD_SHIPMENTS] = ["sh_1"]
+    o.metadata[META_CD_SHIPMENTS] = ["7701"]
     expect(decideShipment(o, ev)).toEqual({ action: "skip", reason: "already_processed" })
     expect(decideShipment({ status: "canceled", metadata: {} }, ev).action).toBe("skip")
   })
 })
 
-describe("ChannelDock: voorraad (alleen vrij E-Freight)", () => {
+describe("ChannelDock: voorraad (alleen vrij E-Freight, alleen verlagen)", () => {
   const records = [
     { sku: "A", location: "E-Freight", stock: 10, reserved: 3 },
     { sku: "A", location: "LVB", stock: 500 },
@@ -168,6 +205,18 @@ describe("ChannelDock: voorraad (alleen vrij E-Freight)", () => {
     )
     expect(plan.changes).toEqual([{ sku: "A", inventory_item_id: "i_a", from: 9, to: 7 }])
     expect(plan.missing).toEqual(["C"])
+  })
+  it("nooit verhogen of aanvullen: meer vrij bij E-Freight → webshop blijft gelijk; 0 blijft 0", () => {
+    const free = new Map([["A", 500], ["B", 40], ["D", 3]])
+    const plan = planStockLevels(
+      [
+        { sku: "A", inventory_item_id: "i_a", stocked_quantity: 75 }, // 1 doos, E-Freight heeft meer → blijft 75
+        { sku: "B", inventory_item_id: "i_b", stocked_quantity: 0 }, // geen webshopvoorraad → blijft 0
+        { sku: "D", inventory_item_id: "i_d", stocked_quantity: 50 }, // E-Freight heeft er nog 3 → omlaag naar 3
+      ],
+      free
+    )
+    expect(plan.changes).toEqual([{ sku: "D", inventory_item_id: "i_d", from: 50, to: 3 }])
   })
 })
 

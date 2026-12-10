@@ -77,7 +77,7 @@ export async function handleShipment(container: MedusaContainer, ev: CdShipmentE
   })
 }
 
-/** Voorraad uit ChannelDock (alleen vrij E-Freight) → absolute stand op de Medusa-locatie. */
+/** Voorraad uit ChannelDock (alleen vrij E-Freight) → webshopstand alleen VERLAGEN, nooit verhogen. */
 export async function runStockSync(
   container: MedusaContainer,
   client: ChannelDockClient,
