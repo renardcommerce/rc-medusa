@@ -247,9 +247,18 @@ export function parseShipmentEvent(body: any): CdShipmentEvent | null {
   }
 }
 
-export type ShipmentDecision = { action: "skip"; reason: "already_processed" | "order_canceled" | "not_synced" } | { action: "create" }
+export type ShipmentDecision =
+  | { action: "skip"; reason: "already_processed" | "order_canceled" | "not_synced" }
+  | { action: "park"; reason: "no_tracking" }
+  | { action: "create" }
 
-/** Eén zending per ChannelDock-zending-id, ook als de webhook dubbel binnenkomt. */
+/**
+ * Wat doen we met een zending? Idempotent per ChannelDock-zending-id (niet per order):
+ * een order kan meerdere labels krijgen (RC-7: eerst een label zonder vervoerder, daarna de echte).
+ * Een zending zonder trackingnummer (bv. "GEEN VERZENDREGEL", remote_label_id "0") is geen echte
+ * verzending: die parkeren we (geen fulfilment, geen mail) en we onthouden hem NIET als verwerkt,
+ * zodat dezelfde zending later alsnog kan worden verwerkt als ChannelDock hem met tracking opnieuw stuurt.
+ */
 export function decideShipment(
   o: Pick<MedusaOrderLike, "status" | "metadata">,
   ev: CdShipmentEvent
@@ -258,7 +267,38 @@ export function decideShipment(
   if (!o.metadata?.[META_CD_ORDER_ID]) return { action: "skip", reason: "not_synced" }
   const done = (o.metadata?.[META_CD_SHIPMENTS] as string[] | undefined) ?? []
   if (done.includes(ev.shipment_id)) return { action: "skip", reason: "already_processed" }
+  if (!ev.tracking_number) return { action: "park", reason: "no_tracking" }
   return { action: "create" }
+}
+
+export type FulfillmentLike = {
+  id: string
+  created_at?: string | Date | null
+  shipped_at?: string | Date | null
+  canceled_at?: string | Date | null
+  labels?: { id?: string; tracking_number?: string | null }[] | null
+}
+
+/**
+ * Alle artikelen zijn al verzonden, maar er komt een zending mét tracking binnen
+ * (RC-7: eerder fulfilment zonder tracking, of een extra pakket). Aan welke fulfilment hangen we
+ * het trackingnummer? Voorkeur: de nieuwste niet-geannuleerde zonder trackingnummer; anders de
+ * nieuwste niet-geannuleerde (extra pakket). null = niets om aan te hangen.
+ * Hangt dit trackingnummer er al (bv. vorige poging liep vast op de mail), dan dezelfde fulfilment
+ * zonder nieuw label: de mail gaat dan alsnog, en de idempotency-key voorkomt een dubbele mail.
+ */
+export function pickTrackingTarget(
+  fulfillments: FulfillmentLike[],
+  trackingNumber: string
+): { action: "attach"; fulfillment_id: string; shipped: boolean; already_attached: boolean } | { action: "skip"; reason: "no_fulfillment" } {
+  const live = fulfillments.filter((f) => !f.canceled_at)
+  const has = (f: FulfillmentLike) => (f.labels ?? []).some((l) => (l?.tracking_number ?? "").trim() !== "")
+  const existing = live.find((f) => (f.labels ?? []).some((l) => l?.tracking_number === trackingNumber))
+  if (existing) return { action: "attach", fulfillment_id: existing.id, shipped: !!existing.shipped_at, already_attached: true }
+  const newest = [...live].sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
+  const target = newest.find((f) => !has(f)) ?? newest[0]
+  if (!target) return { action: "skip", reason: "no_fulfillment" }
+  return { action: "attach", fulfillment_id: target.id, shipped: !!target.shipped_at, already_attached: false }
 }
 
 // ---------- Voorraad ---------------------------------------------------------
