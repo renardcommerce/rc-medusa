@@ -31,6 +31,29 @@ export type MedusaOrderLike = {
   }[] | null
 }
 
+/**
+ * Velden voor query.graph bij het doorzetten van een order. Medusa rekent `total` zelf uit
+ * en heeft daarvoor de volledige regels nodig: `items.*` (met `is_tax_inclusive`), btw-regels,
+ * kortingen en verzendmethodes. Met alleen een paar losse regelvelden ontbreekt
+ * `is_tax_inclusive` en telt Medusa de btw nóg een keer op de (al inclusieve) prijs:
+ * RC-7 ging zo als € 21,41 naar ChannelDock in plaats van € 18,90. Zelfde les als de
+ * orderbevestiging (rc-medusa #19, src/lib/order-mail.ts).
+ */
+export const CD_ORDER_FIELDS = [
+  "id", "display_id", "email", "currency_code", "created_at", "status", "metadata",
+  "total", "subtotal", "tax_total", "discount_total", "shipping_total",
+  "shipping_address.*", "billing_address.*",
+  "items.*", "items.tax_lines.*", "items.adjustments.*", "items.detail.*", "items.variant.weight",
+  "shipping_methods.*", "shipping_methods.tax_lines.*", "shipping_methods.adjustments.*",
+  "payment_collections.status",
+]
+
+/** Bedrag op centen afronden (Medusa geeft totalen met meer decimalen terug). */
+export function roundMoney(n: unknown): number {
+  const v = Number(n ?? 0)
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0
+}
+
 export const META_CD_ORDER_ID = "channeldock_order_id"
 export const META_CD_SHIPMENTS = "channeldock_shipment_ids"
 
@@ -62,7 +85,7 @@ export function toCdOrder(o: MedusaOrderLike): CdOrderInput {
       ean: (i.variant_barcode ?? sku).trim(),
       title: i.product_title ?? i.title ?? sku,
       quantity: q,
-      unit_price: Number(i.unit_price ?? 0),
+      unit_price: roundMoney(i.unit_price),
       weight_g: Number(i.variant_weight) > 0 ? Math.round(Number(i.variant_weight)) : null,
     }
   })
@@ -78,8 +101,8 @@ export function toCdOrder(o: MedusaOrderLike): CdOrderInput {
     shipping_address: ship,
     billing_address: o.billing_address ? mapAddress(o.billing_address) : ship,
     lines,
-    shipping_total: Number(o.shipping_total ?? 0),
-    total: Number(o.total ?? 0),
+    shipping_total: roundMoney(o.shipping_total),
+    total: roundMoney(o.total),
   }
 }
 
