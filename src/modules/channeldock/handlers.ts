@@ -3,23 +3,15 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { batchInventoryItemLevelsWorkflow, createOrderFulfillmentWorkflow, createOrderShipmentWorkflow } from "@medusajs/medusa/core-flows"
 import { readChannelDockConfig } from "./config"
 import { MAILS_ENABLED } from "../../lib/mail-config"
-import { META_CD_ORDER_ID, META_CD_SHIPMENTS, assignAlertData, cancelOrder, computeFreeStock, decideShipment, planStockLevels, stockPlanBlockReason, syncOrder, type MedusaOrderLike } from "./logic"
+import { CD_ORDER_FIELDS, META_CD_ORDER_ID, META_CD_SHIPMENTS, assignAlertData, cancelOrder, computeFreeStock, decideShipment, planStockLevels, stockPlanBlockReason, syncOrder, type MedusaOrderLike } from "./logic"
 import type { CdShipmentEvent, ChannelDockClient } from "./types"
 
 // Koppelt de pure logica aan Medusa (query, order-module, workflows, locking).
 // De client wordt meegegeven: in productie de HTTP-client, in tests een mock.
 
-const ORDER_FIELDS = [
-  "id", "display_id", "email", "currency_code", "created_at", "status", "metadata", "shipping_total", "total",
-  "shipping_address.*", "billing_address.*",
-  "items.id", "items.title", "items.product_title", "items.variant_sku", "items.variant_barcode", "items.quantity", "items.unit_price",
-  "items.variant.weight", "items.detail.quantity", "items.detail.fulfilled_quantity",
-  "payment_collections.status",
-]
-
 async function loadOrder(container: MedusaContainer, id: string): Promise<MedusaOrderLike & { items: any[] }> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: [o] } = await query.graph({ entity: "order", fields: ORDER_FIELDS, filters: { id } })
+  const { data: [o] } = await query.graph({ entity: "order", fields: CD_ORDER_FIELDS, filters: { id } })
   if (!o) throw new Error(`Order ${id} niet gevonden`)
   // BigNumber-velden → gewone getallen; aantal staat bij orders in items.detail.quantity.
   const plain = JSON.parse(JSON.stringify(o))
