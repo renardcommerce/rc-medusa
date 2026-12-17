@@ -14,7 +14,7 @@ loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 // Regions) én de methode in het Mollie-dashboard actief is.
 const MOLLIE_API_KEY = process.env.MOLLIE_API_KEY
 const BACKEND_URL = process.env.MEDUSA_BACKEND_URL || 'https://api.rcchoice.nl'
-const STOREFRONT_URL = process.env.STOREFRONT_URL || 'https://shop.rcchoice.nl'
+const STOREFRONT_URL = process.env.STOREFRONT_URL || 'https://rcchoice.nl'
 
 const mollieProvider = (id: string, method: string, fallbackMethod?: string) => ({
   resolve: './src/modules/mollie',

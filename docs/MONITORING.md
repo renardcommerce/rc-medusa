@@ -7,10 +7,10 @@ Stand 03-12-2026: er is geen uptime-monitoring of foutlogging (geen Sentry, geen
 | Check | URL | Interval | Verwacht |
 |---|---|---|---|
 | Backend health | `https://api.rcchoice.nl/health` | 1 min | 200 |
-| Storefront NL | `https://shop.rcchoice.nl/nl` | 1 min | 200 en tekst "RC CHOICE" (keyword-check, want een foutpagina geeft ook 200) |
-| Storefront BE | `https://shop.rcchoice.nl/be` | 5 min | 200 |
+| Storefront NL | `https://rcchoice.nl/nl` | 1 min | 200 en tekst "RC CHOICE" (keyword-check, want een foutpagina geeft ook 200) |
+| Storefront BE | `https://rcchoice.nl/be` | 5 min | 200 |
 | Admin | `https://api.rcchoice.nl/app` | 5 min | 200 |
-| SSL-verloop | shop/api/cdn.rcchoice.nl | dag | > 14 dagen geldig |
+| SSL-verloop | rcchoice.nl, api/cdn.rcchoice.nl | dag | > 14 dagen geldig |
 
 **Optie A (aanbevolen): Uptime Kuma als dienst in Coolify.** Self-hosted, gratis, alerts via e-mail/Telegram. Nadeel: draait op dezelfde server, dus valt de server uit, dan valt ook de monitor uit.
 **Optie B: externe dienst** (bv. Better Stack of UptimeRobot, gratis tier). Die ziet een volledige serveruitval wel. Aanbevolen als tweede laag.
