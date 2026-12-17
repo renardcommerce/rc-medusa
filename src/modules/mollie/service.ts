@@ -47,7 +47,7 @@ export type MollieOptions = {
   providerId: string
   /** Publieke backend-URL voor de webhook, bv. https://api.rcchoice.nl */
   backendUrl: string
-  /** Publieke storefront-URL voor de terugkeer na betalen, bv. https://shop.rcchoice.nl */
+  /** Publieke storefront-URL voor de terugkeer na betalen, bv. https://rcchoice.nl */
   storefrontUrl: string
   /** Omschrijving op het bankafschrift. */
   description?: string
