@@ -7,6 +7,10 @@ Voorbereid op 24-12-2026. Mergen en redeployen doet Renard.
 - De image installeert precies de versies uit `yarn.lock` en draait niet meer als root.
 - De migratie stelt geen vragen meer (`--execute-safe-links --execute-safe-search`). Zonder die vlaggen
   bleef hij in de proef hangen op `product_variant_inventory_item` en was de backend niet gestart.
+- **Verkoopkanaal (gevonden 24-12-2026 op een kopie van de echte database):** 116 van de 166 producten, waaronder 7 van de
+  14 bestelbare, hebben geen verkoopkanaal. 2.14 slaat dat filter over zolang er één kanaal is, 2.25 filtert altijd: ze zouden
+  uit de shop verdwijnen. `src/migration-scripts/koppel-verkoopkanaal.ts` koppelt ze één keer aan het standaardkanaal, tijdens de
+  migratie en dus vóór de start. Dit wijzigt productdata: alleen mergen na "ja" van Renard op dit punt.
 - CI bouwt en start nu de echte image. `storefront-contract.spec.ts` loopt de hele bestelroute door met
   de velden die de shop vraagt.
 
