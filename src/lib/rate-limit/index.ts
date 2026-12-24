@@ -4,12 +4,14 @@
 
 export type Rule = { windowMs: number; max: number }
 export type Decision = { allowed: boolean; retryAfterSec: number; remaining: number }
+/** Bewijs van één getelde poging, om precies die poging terug te kunnen draaien. */
+export type Hit = Decision & { key: string; resetAt: number }
 
 export class FixedWindowLimiter {
   private hits = new Map<string, { count: number; resetAt: number }>()
   constructor(private readonly maxKeys = 50_000) {}
 
-  hit(key: string, rule: Rule, now = Date.now()): Decision {
+  hit(key: string, rule: Rule, now = Date.now()): Hit {
     let e = this.hits.get(key)
     if (!e || e.resetAt <= now) {
       e = { count: 0, resetAt: now + rule.windowMs }
@@ -22,7 +24,15 @@ export class FixedWindowLimiter {
       allowed,
       remaining: Math.max(0, rule.max - e.count),
       retryAfterSec: allowed ? 0 : Math.max(1, Math.ceil((e.resetAt - now) / 1000)),
+      key,
+      resetAt: e.resetAt,
     }
+  }
+
+  /** Draait één poging terug. Is het venster intussen voorbij, dan gebeurt er niets. */
+  undo(hit: Pick<Hit, "key" | "resetAt">) {
+    const e = this.hits.get(hit.key)
+    if (e && e.resetAt === hit.resetAt && e.count > 0) e.count--
   }
 
   private prune(now: number) {
@@ -39,6 +49,7 @@ export class FixedWindowLimiter {
 export type AuthRateConfig = {
   enabled: boolean
   login: { perEmail: Rule; perIp: Rule }
+  register: { perEmail: Rule; perIp: Rule }
   reset: { perEmail: Rule; perIp: Rule }
 }
 
@@ -56,7 +67,12 @@ export function readAuthRateConfig(env: NodeJS.ProcessEnv = process.env): AuthRa
   return {
     enabled: env.AUTH_RATE_LIMIT !== "false",
     login: {
-      perEmail: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_EMAIL, 10) },
+      perEmail: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_EMAIL, 5) },
+      perIp: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_IP, 300) },
+    },
+    // Registreren telt apart: anders eet een nieuw account inlogpogingen op.
+    register: {
+      perEmail: { windowMs: 15 * MIN, max: 10 },
       perIp: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_IP, 300) },
     },
     reset: {
@@ -79,35 +95,79 @@ export function normalizeEmail(v: unknown): string | null {
   return e && e.length <= 254 ? e : null
 }
 
+/**
+ * Zelfde pad, één schrijfwijze. Express negeert hoofdletters en leest %75 als "u":
+ * zonder dit gaat /AUTH/user/emailpass wel naar het inloggen, maar langs de limiet.
+ */
+export function normalizePath(path: string): string {
+  let p = path.split("?")[0]
+  try {
+    p = decodeURIComponent(p)
+  } catch {
+    // ongeldige codering: Express geeft zelf een 400
+  }
+  return p.toLowerCase().replace(/\/+$/, "")
+}
+
 /** Welke regelset hoort bij dit pad, of null (geen limiet). */
-export function ruleSetFor(path: string): "login" | "reset" | null {
-  const p = path.split("?")[0].replace(/\/+$/, "")
+export function ruleSetFor(path: string): "login" | "register" | "reset" | null {
+  const p = normalizePath(path)
   if (/^\/auth\/(customer|user)\/emailpass\/reset-password$/.test(p)) return "reset"
-  if (/^\/auth\/(customer|user)\/emailpass(\/register)?$/.test(p)) return "login"
+  if (/^\/auth\/(customer|user)\/emailpass\/register$/.test(p)) return "register"
+  if (/^\/auth\/(customer|user)\/emailpass$/.test(p)) return "login"
   return null
+}
+
+/**
+ * Mislukt = het verzoek is geweigerd (4xx, bij een fout wachtwoord 401). Een
+ * storing bij ons (5xx) is geen foute inlogpoging en mag niemand buitensluiten.
+ */
+export function isFailedLogin(statusCode: number): boolean {
+  return statusCode >= 400 && statusCode < 500
 }
 
 export type CheckInput = { path: string; ip: string; email: string | null }
 
-/** Beslissing voor één verzoek; telt zowel per IP als per e-mail (beide moeten passen). */
+export type AuthDecision = Decision & {
+  /**
+   * Alleen bij inloggen: haalt deze poging weer van de teller. Aanroepen zodra
+   * vaststaat dat het geen mislukte login was. Een tweede aanroep doet niets.
+   */
+  undo?: () => void
+}
+
+/**
+ * Beslissing voor één verzoek; telt zowel per IP als per e-mail (beide moeten passen).
+ *
+ * Bij inloggen tellen alleen mislukte pogingen. De poging telt eerst wél mee en
+ * gaat er na een gelukte login weer af. Zo kan iemand de limiet niet omzeilen
+ * door veel wachtwoorden tegelijk te proberen voordat het eerste antwoord er is.
+ */
 export function checkAuthRequest(
   limiter: FixedWindowLimiter,
   cfg: AuthRateConfig,
   input: CheckInput,
   now = Date.now()
-): Decision | null {
+): AuthDecision | null {
   if (!cfg.enabled) return null
   const set = ruleSetFor(input.path)
   if (!set) return null
   const rules = cfg[set]
-  const scope = input.path.includes("/auth/user/") ? "user" : "customer"
-  const byIp = limiter.hit(`${set}:${scope}:ip:${input.ip}`, rules.perIp, now)
-  const byEmail = input.email
-    ? limiter.hit(`${set}:${scope}:email:${input.email}`, rules.perEmail, now)
-    : null
-  const blocked = [byIp, byEmail].filter((d): d is Decision => !!d && !d.allowed)
+  const scope = normalizePath(input.path).startsWith("/auth/user/") ? "user" : "customer"
+  const hits = [limiter.hit(`${set}:${scope}:ip:${input.ip}`, rules.perIp, now)]
+  if (input.email) hits.push(limiter.hit(`${set}:${scope}:email:${input.email}`, rules.perEmail, now))
+  const blocked = hits.filter((d) => !d.allowed)
   if (blocked.length) {
     return { allowed: false, remaining: 0, retryAfterSec: Math.max(...blocked.map((d) => d.retryAfterSec)) }
   }
-  return { allowed: true, remaining: Math.min(byIp.remaining, byEmail?.remaining ?? Infinity), retryAfterSec: 0 }
+  const ok: AuthDecision = { allowed: true, remaining: Math.min(...hits.map((d) => d.remaining)), retryAfterSec: 0 }
+  if (set === "login") {
+    let done = false
+    ok.undo = () => {
+      if (done) return
+      done = true
+      hits.forEach((h) => limiter.undo(h))
+    }
+  }
+  return ok
 }
