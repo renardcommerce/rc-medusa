@@ -33,5 +33,8 @@ De back-up terugzetten is alleen nodig als er data beschadigd is; bestellingen v
 Lokaal op een proefdatabase (2.14.1 met demo-data, daarna bijgewerkt): migratie, bestelling met de nieuwe
 en met de oude versie. Unit- en integratietests groen.
 
+Op 24-12-2026 ook op een lokale kopie van de echte database: migratie zonder fouten in 15 s, aantallen gelijk
+en alle 166 producten in de winkel-API gelijk aan live (tekst, foto's, categorieën, prijs en voorraad).
+
 ## Niet getest
-Een kopie van de echte database, echte Mollie-betalingen, ChannelDock, mails en Redis-modules.
+Echte Mollie-betalingen, ChannelDock, mails en Redis-modules.
