@@ -1,5 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { checkAuthRequest, clientIp, FixedWindowLimiter, normalizeEmail, readAuthRateConfig } from "./index"
+import { checkAuthRequest, clientIp, FixedWindowLimiter, isFailedLogin, normalizeEmail, readAuthRateConfig } from "./index"
 
 const limiter = new FixedWindowLimiter()
 const config = readAuthRateConfig()
@@ -19,6 +19,14 @@ export function authRateLimit(req: MedusaRequest, res: MedusaResponse, next: Med
     return res.status(429).json({
       type: "too_many_requests",
       message: `Te veel pogingen. Probeer het over ${minutes} ${minutes === 1 ? "minuut" : "minuten"} opnieuw.`,
+    })
+  }
+  const undo = decision?.undo
+  if (undo) {
+    // "finish" komt pas als het antwoord echt verstuurd is. Verbreekt iemand de
+    // verbinding eerder, dan blijft de poging tellen.
+    res.once("finish", () => {
+      if (!isFailedLogin(res.statusCode)) undo()
     })
   }
   return next()

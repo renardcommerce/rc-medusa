@@ -1,11 +1,11 @@
-import { checkAuthRequest, clientIp, FixedWindowLimiter, normalizeEmail, readAuthRateConfig, ruleSetFor } from "../index"
+import { checkAuthRequest, clientIp, FixedWindowLimiter, isFailedLogin, normalizeEmail, readAuthRateConfig, ruleSetFor } from "../index"
 
 const cfg = readAuthRateConfig({} as any)
 const login = (l: FixedWindowLimiter, email: string | null, ip = "1.1.1.1", now = 0, path = "/auth/customer/emailpass") =>
   checkAuthRequest(l, cfg, { path, ip, email }, now)
 
 describe("auth rate-limit", () => {
-  it("standaard aan met 5 inlogpogingen per e-mail per 15 min", () => {
+  it("standaard aan met 5 mislukte logins per e-mail per 15 min", () => {
     const l = new FixedWindowLimiter()
     for (let i = 0; i < 5; i++) expect(login(l, "a@x.nl")!.allowed).toBe(true)
     const d = login(l, "a@x.nl")!
@@ -47,12 +47,73 @@ describe("auth rate-limit", () => {
 
   it("routes en IP-bepaling", () => {
     expect(ruleSetFor("/auth/customer/emailpass")).toBe("login")
-    expect(ruleSetFor("/auth/customer/emailpass/register")).toBe("login")
+    expect(ruleSetFor("/auth/customer/emailpass/register")).toBe("register")
     expect(ruleSetFor("/auth/user/emailpass/reset-password?x=1")).toBe("reset")
     expect(ruleSetFor("/auth/customer/emailpass/update")).toBeNull()
     expect(clientIp("6.6.6.6, 10.0.0.1, 203.0.113.5")).toBe("203.0.113.5")
     expect(clientIp(undefined, "127.0.0.1")).toBe("127.0.0.1")
     expect(normalizeEmail(5)).toBeNull()
+  })
+
+  it("gelukte logins tellen niet mee, ook niet per IP", () => {
+    const l = new FixedWindowLimiter()
+    for (let i = 0; i < 400; i++) {
+      const d = login(l, "a@x.nl")!
+      expect(d.allowed).toBe(true)
+      d.undo!()
+    }
+    for (let i = 0; i < 5; i++) expect(login(l, "a@x.nl")!.allowed).toBe(true)
+    expect(login(l, "a@x.nl")!.allowed).toBe(false)
+  })
+
+  it("een gelukte login wist eerdere mislukte pogingen niet", () => {
+    const l = new FixedWindowLimiter()
+    for (let i = 0; i < 4; i++) login(l, "a@x.nl")
+    login(l, "a@x.nl")!.undo!()
+    expect(login(l, "a@x.nl")!.allowed).toBe(true)
+    expect(login(l, "a@x.nl")!.allowed).toBe(false)
+  })
+
+  it("veel pogingen tegelijk omzeilen de limiet niet: tellen gebeurt vooraf", () => {
+    const l = new FixedWindowLimiter()
+    const tegelijk = Array.from({ length: 50 }, () => login(l, "a@x.nl")!)
+    expect(tegelijk.filter((d) => d.allowed)).toHaveLength(5)
+    // geweigerde verzoeken kunnen niets terugdraaien
+    expect(tegelijk.filter((d) => !d.allowed).every((d) => d.undo === undefined)).toBe(true)
+  })
+
+  it("terugdraaien werkt één keer, en niet meer in een nieuw venster", () => {
+    const l = new FixedWindowLimiter()
+    const d = login(l, "a@x.nl")!
+    for (let i = 0; i < 4; i++) login(l, "a@x.nl")
+    d.undo!()
+    d.undo!()
+    expect(login(l, "a@x.nl")!.allowed).toBe(true)
+    expect(login(l, "a@x.nl")!.allowed).toBe(false)
+
+    const oud = login(l, "b@x.nl", "1.1.1.1", 0)!
+    const later = 15 * 60_000
+    for (let i = 0; i < 5; i++) login(l, "b@x.nl", "1.1.1.1", later)
+    oud.undo!()
+    expect(login(l, "b@x.nl", "1.1.1.1", later)!.allowed).toBe(false)
+  })
+
+  it("registreren en resetten tellen altijd, en eten geen inlogpogingen op", () => {
+    const l = new FixedWindowLimiter()
+    const reg = () => login(l, "a@x.nl", "1.1.1.1", 0, "/auth/customer/emailpass/register")!
+    for (let i = 0; i < 10; i++) {
+      const d = reg()
+      expect(d.allowed).toBe(true)
+      expect(d.undo).toBeUndefined()
+    }
+    expect(reg().allowed).toBe(false)
+    expect(login(l, "a@x.nl")!.allowed).toBe(true)
+    expect(login(l, "a@x.nl", "1.1.1.1", 0, "/auth/customer/emailpass/reset-password")!.undo).toBeUndefined()
+  })
+
+  it("mislukt is 4xx; gelukt (2xx) en een storing (5xx) niet", () => {
+    expect([400, 401, 404].every(isFailedLogin)).toBe(true)
+    expect([200, 201, 302, 500, 503].some(isFailedLogin)).toBe(false)
   })
 
   it("geheugen blijft begrensd bij veel sleutels", () => {
