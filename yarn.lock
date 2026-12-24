@@ -10205,13 +10205,13 @@ __metadata:
   linkType: hard
 
 "figlet@npm:^1.5.2":
-  version: 1.9.4
-  resolution: "figlet@npm:1.9.4"
+  version: 1.13.2
+  resolution: "figlet@npm:1.13.2"
   dependencies:
     commander: "npm:^14.0.0"
   bin:
     figlet: bin/index.js
-  checksum: 10c0/b9023fe4b28d79e7b4d24a67a8f4723d68de4fc210495e7e506f16f57d34c4ada5730fd99f70b90a86fbe39c49d0bfb1321636b6aaf2da278f8b10a415de51eb
+  checksum: 10c0/2dcb0816e6b6a9ef71cadc211662ea774f6b4fddae4589f09faa4dcf061868609582576687831db459dede25c36e5cda0b90de0bfa87da4dc82fcdd4f2cba81a
   languageName: node
   linkType: hard
 
