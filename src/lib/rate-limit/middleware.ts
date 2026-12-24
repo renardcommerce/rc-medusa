@@ -5,6 +5,8 @@ const limiter = new FixedWindowLimiter()
 const config = readAuthRateConfig()
 
 export function authRateLimit(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  // Voorcontrole van de browser; daarmee kan niemand inloggen.
+  if (req.method === "OPTIONS") return next()
   const body = (req.body ?? {}) as Record<string, unknown>
   // reset-password gebruikt "identifier", inloggen/registreren "email"
   const email = normalizeEmail(body.email ?? body.identifier)

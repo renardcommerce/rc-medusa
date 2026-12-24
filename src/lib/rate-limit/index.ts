@@ -95,9 +95,23 @@ export function normalizeEmail(v: unknown): string | null {
   return e && e.length <= 254 ? e : null
 }
 
+/**
+ * Zelfde pad, één schrijfwijze. Express negeert hoofdletters en leest %75 als "u":
+ * zonder dit gaat /AUTH/user/emailpass wel naar het inloggen, maar langs de limiet.
+ */
+export function normalizePath(path: string): string {
+  let p = path.split("?")[0]
+  try {
+    p = decodeURIComponent(p)
+  } catch {
+    // ongeldige codering: Express geeft zelf een 400
+  }
+  return p.toLowerCase().replace(/\/+$/, "")
+}
+
 /** Welke regelset hoort bij dit pad, of null (geen limiet). */
 export function ruleSetFor(path: string): "login" | "register" | "reset" | null {
-  const p = path.split("?")[0].replace(/\/+$/, "")
+  const p = normalizePath(path)
   if (/^\/auth\/(customer|user)\/emailpass\/reset-password$/.test(p)) return "reset"
   if (/^\/auth\/(customer|user)\/emailpass\/register$/.test(p)) return "register"
   if (/^\/auth\/(customer|user)\/emailpass$/.test(p)) return "login"
@@ -139,7 +153,7 @@ export function checkAuthRequest(
   const set = ruleSetFor(input.path)
   if (!set) return null
   const rules = cfg[set]
-  const scope = input.path.includes("/auth/user/") ? "user" : "customer"
+  const scope = normalizePath(input.path).startsWith("/auth/user/") ? "user" : "customer"
   const hits = [limiter.hit(`${set}:${scope}:ip:${input.ip}`, rules.perIp, now)]
   if (input.email) hits.push(limiter.hit(`${set}:${scope}:email:${input.email}`, rules.perEmail, now))
   const blocked = hits.filter((d) => !d.allowed)

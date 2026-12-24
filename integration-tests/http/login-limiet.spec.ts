@@ -26,6 +26,20 @@ medusaIntegrationTestRunner({
         expect(dicht.status).toBe(429)
         expect(Number(dicht.headers["retry-after"])).toBeGreaterThan(0)
 
+        // Ook niet via een andere methode of een andere schrijfwijze van het pad.
+        const data = { email, password: goed }
+        const anders: [string, string][] = [
+          ["GET", `/auth/${actor}/emailpass`],
+          ["HEAD", `/auth/${actor}/emailpass`],
+          ["POST", `/AUTH/${actor}/emailpass`],
+          ["POST", `/auth/${actor}/email%70ass`],
+          ["POST", `/auth/${actor}/emailpass/`],
+        ]
+        for (const [method, url] of anders) {
+          const r = await api.request({ method, url, data, validateStatus: () => true })
+          expect([method, url, r.status]).toEqual([method, url, 429])
+        }
+
         // Een ander adres merkt er niets van.
         expect((await login(actor, `ander-${actor}@example.test`, "fout")).status).toBe(401)
       })

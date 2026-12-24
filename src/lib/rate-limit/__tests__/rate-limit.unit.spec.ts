@@ -50,6 +50,8 @@ describe("auth rate-limit", () => {
     expect(ruleSetFor("/auth/customer/emailpass/register")).toBe("register")
     expect(ruleSetFor("/auth/user/emailpass/reset-password?x=1")).toBe("reset")
     expect(ruleSetFor("/auth/customer/emailpass/update")).toBeNull()
+    expect(ruleSetFor("/auth/session")).toBeNull()
+    expect(ruleSetFor("/auth/mfa/factors")).toBeNull()
     expect(clientIp("6.6.6.6, 10.0.0.1, 203.0.113.5")).toBe("203.0.113.5")
     expect(clientIp(undefined, "127.0.0.1")).toBe("127.0.0.1")
     expect(normalizeEmail(5)).toBeNull()
@@ -114,6 +116,14 @@ describe("auth rate-limit", () => {
   it("mislukt is 4xx; gelukt (2xx) en een storing (5xx) niet", () => {
     expect([400, 401, 404].every(isFailedLogin)).toBe(true)
     expect([200, 201, 302, 500, 503].some(isFailedLogin)).toBe(false)
+  })
+
+  it("een andere schrijfwijze van het pad telt op dezelfde teller", () => {
+    const l = new FixedWindowLimiter()
+    const paden = ["/auth/user/emailpass", "/AUTH/user/emailpass", "/auth/%75ser/emailpass", "/auth/user/emailpass/", "/auth/user/email%70ass?x=1"]
+    for (const p of paden) expect(login(l, "a@x.nl", "1.1.1.1", 0, p)!.allowed).toBe(true)
+    for (const p of paden) expect(login(l, "a@x.nl", "1.1.1.1", 0, p)!.allowed).toBe(false)
+    expect(ruleSetFor("/auth/%zz/emailpass")).toBeNull()
   })
 
   it("geheugen blijft begrensd bij veel sleutels", () => {
