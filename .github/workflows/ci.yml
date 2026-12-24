@@ -56,3 +56,37 @@ jobs:
 
       - name: HTTP-integratietest (start Medusa tegen Postgres, /health)
         run: node .yarn/releases/yarn-4.12.0.cjs test:integration:http
+
+  # Bouwt de echte productie-image en start hem tegen een lege database: zo valt een fout in de
+  # Dockerfile, de migratie of de start op vóór de redeploy.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: medusa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t rc-medusa .
+      - name: Start en wacht op /health
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/medusa \
+            -e JWT_SECRET=ci-only -e COOKIE_SECRET=ci-only rc-medusa
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:9000/health; then ok=1; break; fi
+            docker inspect -f '{{.State.Running}}' app | grep -q true || break
+            sleep 5
+          done
+          docker logs --tail 40 app
+          test "$ok" = 1
+          test "$(docker exec app id -u)" != 0
+          curl -fs -o /dev/null http://localhost:9000/app

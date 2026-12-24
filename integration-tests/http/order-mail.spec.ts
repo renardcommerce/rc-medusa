@@ -13,7 +13,6 @@ jest.setTimeout(120 * 1000)
 // query.graph zonder regels/btw/kortingen geen totalen uitrekent. Deze test
 // haalt een echte order op met dezelfde velden als de mail.
 medusaIntegrationTestRunner({
-  inApp: true,
   env: {},
   testSuite: ({ getContainer }) => {
     describe("Orderbevestiging: bedragen en aantallen", () => {
