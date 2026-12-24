@@ -56,7 +56,7 @@ export function readAuthRateConfig(env: NodeJS.ProcessEnv = process.env): AuthRa
   return {
     enabled: env.AUTH_RATE_LIMIT !== "false",
     login: {
-      perEmail: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_EMAIL, 10) },
+      perEmail: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_EMAIL, 5) },
       perIp: { windowMs: 15 * MIN, max: int(env.AUTH_RATE_LIMIT_LOGIN_PER_IP, 300) },
     },
     reset: {

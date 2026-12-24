@@ -5,9 +5,9 @@ const login = (l: FixedWindowLimiter, email: string | null, ip = "1.1.1.1", now 
   checkAuthRequest(l, cfg, { path, ip, email }, now)
 
 describe("auth rate-limit", () => {
-  it("standaard aan met 10 inlogpogingen per e-mail per 15 min", () => {
+  it("standaard aan met 5 inlogpogingen per e-mail per 15 min", () => {
     const l = new FixedWindowLimiter()
-    for (let i = 0; i < 10; i++) expect(login(l, "a@x.nl")!.allowed).toBe(true)
+    for (let i = 0; i < 5; i++) expect(login(l, "a@x.nl")!.allowed).toBe(true)
     const d = login(l, "a@x.nl")!
     expect(d.allowed).toBe(false)
     expect(d.retryAfterSec).toBe(900)
@@ -17,7 +17,7 @@ describe("auth rate-limit", () => {
 
   it("na het venster weer toegestaan", () => {
     const l = new FixedWindowLimiter()
-    for (let i = 0; i < 11; i++) login(l, "a@x.nl", "1.1.1.1", 0)
+    for (let i = 0; i < 6; i++) login(l, "a@x.nl", "1.1.1.1", 0)
     expect(login(l, "a@x.nl", "1.1.1.1", 15 * 60_000)!.allowed).toBe(true)
   })
 
@@ -38,7 +38,7 @@ describe("auth rate-limit", () => {
 
   it("e-mail hoofdletterongevoelig; andere routes en uit-schakelaar ongemoeid", () => {
     const l = new FixedWindowLimiter()
-    for (let i = 0; i < 10; i++) login(l, normalizeEmail(i % 2 ? "A@X.nl " : "a@x.nl"))
+    for (let i = 0; i < 5; i++) login(l, normalizeEmail(i % 2 ? "A@X.nl " : "a@x.nl"))
     expect(login(l, "a@x.nl")!.allowed).toBe(false)
     expect(checkAuthRequest(l, cfg, { path: "/auth/session", ip: "1", email: "a@x.nl" })).toBeNull()
     const off = readAuthRateConfig({ AUTH_RATE_LIMIT: "false" } as any)
