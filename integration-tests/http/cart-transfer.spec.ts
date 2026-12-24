@@ -16,7 +16,6 @@ jest.setTimeout(120 * 1000)
 // storefront hem aanmaakt) -> registreren/inloggen -> winkelwagen overzetten
 // naar de klant (POST /store/carts/:id/customer).
 medusaIntegrationTestRunner({
-  inApp: true,
   env: {},
   testSuite: ({ api, getContainer }) => {
     describe("Winkelwagen overzetten na inloggen", () => {
