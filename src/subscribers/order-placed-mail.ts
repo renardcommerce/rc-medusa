@@ -1,9 +1,9 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { DELIVERY_TIME, MAILS_ENABLED, STOREFRONT_URL, countryPath, returnsUrl, shopUrl } from "../lib/mail-config"
+import { DELIVERY_TIME, MAILS_ENABLED, STOREFRONT_URL, mailMarket, marketPath, returnsUrl, shopUrl } from "../lib/mail-config"
 import { ORDER_MAIL_FIELDS, orderMailItems, orderMailTotals } from "../lib/order-mail"
 
-// Orderbevestiging (NL) via de Resend-notificatieprovider.
+// Orderbevestiging (in de taal van de klant) via de Resend-notificatieprovider.
 export default async function orderPlacedMail({ event: { data }, container }: SubscriberArgs<{ id: string }>) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   if (!MAILS_ENABLED) {
@@ -21,7 +21,7 @@ export default async function orderPlacedMail({ event: { data }, container }: Su
     logger.warn(`Orderbevestiging: order ${data.id} zonder e-mailadres`)
     return
   }
-  const cc = countryPath(order.shipping_address?.country_code)
+  const cc = marketPath(order.metadata, order.shipping_address?.country_code)
   const notification = container.resolve(Modules.NOTIFICATION)
   await notification.createNotifications({
     to: order.email,
@@ -32,6 +32,7 @@ export default async function orderPlacedMail({ event: { data }, container }: Su
     resource_type: "order",
     idempotency_key: `order-placed-${order.id}`,
     data: {
+      lang: mailMarket(order.metadata),
       display_id: order.display_id,
       first_name: order.shipping_address?.first_name,
       items: orderMailItems((order as any).items),

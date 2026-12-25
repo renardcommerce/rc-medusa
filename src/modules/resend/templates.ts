@@ -1,9 +1,12 @@
-// NL-mailtemplates voor RC CHOICE. Pure functies: data in, { subject, html, text } uit.
+// Mailtemplates voor RC CHOICE. Klantmails in het Nederlands, Frans en Engels (mail-texts.ts), interne mails Nederlands. Pure functies: data in, { subject, html, text } uit.
 // Geen beloftes die we niet waar kunnen maken; levertijd komt uit de data.
+
+import { deliveryTimeIn, mailLang, mailTexts, type MailLang } from "./mail-texts"
 
 export type MailContent = { subject: string; html: string; text: string }
 
 export type OrderMailData = {
+  lang?: MailLang | null
   display_id?: number | string | null
   first_name?: string | null
   items?: { title?: string | null; quantity?: number | null; total?: number | null }[]
@@ -28,6 +31,7 @@ export type OrderMailData = {
 }
 
 export type ShipmentMailData = {
+  lang?: MailLang | null
   display_id?: number | string | null
   first_name?: string | null
   tracking_numbers?: string[]
@@ -36,7 +40,7 @@ export type ShipmentMailData = {
   shop_url?: string | null
 }
 
-export type PasswordResetMailData = { reset_url: string; shop_url?: string | null }
+export type PasswordResetMailData = { lang?: MailLang | null; reset_url: string; shop_url?: string | null }
 
 export const BRAND = "RC CHOICE"
 export const SUPPORT_EMAIL = "service@renardcommerce.com"
@@ -58,9 +62,9 @@ export function escapeHtml(value: unknown): string {
 }
 
 /** € 21,95 (Medusa v2 rekent in hoofdeenheden). */
-export function formatMoney(amount: unknown, currency = "eur"): string {
+export function formatMoney(amount: unknown, currency = "eur", lang?: MailLang | null): string {
   const n = Number(amount ?? 0)
-  return new Intl.NumberFormat("nl-NL", {
+  return new Intl.NumberFormat(mailTexts(lang).locale, {
     style: "currency",
     currency: (currency || "eur").toUpperCase(),
   })
@@ -78,17 +82,18 @@ function safeUrl(url: unknown): string | null {
   }
 }
 
-function layout(title: string, body: string, opts: { preheader?: string; shopUrl?: string | null } = {}): string {
+function layout(title: string, body: string, opts: { preheader?: string; shopUrl?: string | null; lang?: MailLang | null } = {}): string {
+  const t = mailTexts(opts.lang)
   const shop = safeUrl(opts.shopUrl)
   const logo = `<span style="font-size:20px;letter-spacing:3px;font-weight:bold;color:${C.ink}">RC <span style="color:${C.gold}">CHOICE</span></span>`
-  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(title)}</title></head>
+  return `<!doctype html><html lang="${mailLang(opts.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:${C.paper};font-family:Arial,Helvetica,sans-serif;color:${C.ink}">
 ${opts.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(opts.preheader)}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.paper};padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding:0 4px 16px">${shop ? `<a href="${escapeHtml(shop)}" style="text-decoration:none">${logo}</a>` : logo}</td></tr>
 <tr><td style="background:${C.white};border:1px solid ${C.bone};border-radius:12px;padding:28px;font-size:15px;line-height:1.6">${body}</td></tr>
-<tr><td style="padding:20px 4px 0;font-size:12px;color:${C.muted};line-height:1.6">Vragen? Beantwoord deze e-mail of mail naar <a href="mailto:${SUPPORT_EMAIL}" style="color:${C.ink}">${SUPPORT_EMAIL}</a>.<br>${BRAND} is de handelsnaam van ${LEGAL_NAME} · KvK ${KVK}</td></tr>
+<tr><td style="padding:20px 4px 0;font-size:12px;color:${C.muted};line-height:1.6">${t.questions(`<a href="mailto:${SUPPORT_EMAIL}" style="color:${C.ink}">${SUPPORT_EMAIL}</a>`)}<br>${t.company(BRAND, LEGAL_NAME, KVK)}</td></tr>
 </table></td></tr></table></body></html>`
 }
 
@@ -96,20 +101,22 @@ function button(url: string, label: string) {
   return `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="display:inline-block;background:${C.ink};color:${C.white};text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold">${escapeHtml(label)}</a></p>`
 }
 
-const COUNTRY_NAMES: Record<string, string> = { nl: "Nederland", be: "België" }
-export const countryName = (cc?: string | null) => COUNTRY_NAMES[(cc ?? "").toLowerCase()] ?? (cc ?? "").toUpperCase()
+export const countryName = (cc?: string | null, lang?: MailLang | null) =>
+  mailTexts(lang).countries[(cc ?? "").toLowerCase()] ?? (cc ?? "").toUpperCase()
 
-const greet = (name?: string | null) => (name ? `Hoi ${escapeHtml(name)},` : "Hoi,")
+const oneSpace = (s: string) => s.replace(/ {2,}/g, " ").trim()
 
 export function orderPlacedMail(d: OrderMailData): MailContent {
-  const cur = d.currency_code ?? "eur"
+  const t = mailTexts(d.lang)
+  const money = (n: unknown) => formatMoney(n, d.currency_code ?? "eur", d.lang)
+  const deliveryTime = deliveryTimeIn(d.delivery_time, d.lang)
   const nr = d.display_id != null ? `#${d.display_id}` : ""
-  const subject = `Bedankt voor je bestelling ${nr}`.trim()
+  const subject = t.orderSubject(nr).trim()
   const items = d.items ?? []
   const rows = items
     .map(
       (i) =>
-        `<tr><td style="padding:6px 0">${escapeHtml(i.quantity ?? 1)}× ${escapeHtml(i.title)}</td><td align="right" style="padding:6px 0;white-space:nowrap">${formatMoney(i.total, cur)}</td></tr>`
+        `<tr><td style="padding:6px 0">${escapeHtml(i.quantity ?? 1)}× ${escapeHtml(i.title)}</td><td align="right" style="padding:6px 0;white-space:nowrap">${money(i.total)}</td></tr>`
     )
     .join("")
   const a = d.shipping_address
@@ -118,7 +125,7 @@ export function orderPlacedMail(d: OrderMailData): MailContent {
         [a.first_name, a.last_name].filter(Boolean).join(" "),
         a.address_1,
         [a.postal_code, a.city].filter(Boolean).join(" "),
-        countryName(a.country_code),
+        countryName(a.country_code, d.lang),
       ]
         .filter(Boolean)
         .map(escapeHtml)
@@ -130,72 +137,71 @@ export function orderPlacedMail(d: OrderMailData): MailContent {
 
   const html = layout(
     subject,
-    `<p>${greet(d.first_name)}</p>
-<p>Bedankt voor je bestelling bij ${BRAND}. We hebben je bestelling ${escapeHtml(nr)} en je betaling ontvangen.${
-      d.delivery_time ? ` De levertijd is ${escapeHtml(d.delivery_time)}.` : ""
-    } Je krijgt een e-mail zodra je pakket onderweg is.</p>
+    `<p>${escapeHtml(t.greet(d.first_name))}</p>
+<p>${t.orderThanks(BRAND, escapeHtml(nr))}${deliveryTime ? ` ${t.deliveryTime(escapeHtml(deliveryTime))}` : ""} ${t.willNotify}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${C.bone};border-bottom:1px solid ${C.bone};margin:16px 0">${rows}</table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td>Subtotaal</td><td align="right">${formatMoney(d.item_total, cur)}</td></tr>
-${discount > 0 ? `<tr><td>Korting</td><td align="right">−${formatMoney(discount, cur)}</td></tr>` : ""}
-<tr><td>Verzending</td><td align="right">${formatMoney(d.shipping_total, cur)}</td></tr>
-<tr><td style="font-weight:bold;padding-top:6px">Totaal (incl. btw)</td><td align="right" style="font-weight:bold;padding-top:6px">${formatMoney(d.total, cur)}</td></tr>
-<tr><td style="color:${C.muted};font-size:13px">Waarvan btw</td><td align="right" style="color:${C.muted};font-size:13px">${formatMoney(d.tax_total, cur)}</td></tr>
+<tr><td>${t.subtotal}</td><td align="right">${money(d.item_total)}</td></tr>
+${discount > 0 ? `<tr><td>${t.discount}</td><td align="right">−${money(discount)}</td></tr>` : ""}
+<tr><td>${t.shipping}</td><td align="right">${money(d.shipping_total)}</td></tr>
+<tr><td style="font-weight:bold;padding-top:6px">${t.total}</td><td align="right" style="font-weight:bold;padding-top:6px">${money(d.total)}</td></tr>
+<tr><td style="color:${C.muted};font-size:13px">${t.vat}</td><td align="right" style="color:${C.muted};font-size:13px">${money(d.tax_total)}</td></tr>
 </table>
-${address ? `<p style="margin-top:20px"><strong>Verzendadres</strong><br>${address}</p>` : ""}
-${orderUrl ? button(orderUrl, "Bekijk je bestelling") : ""}
-<p style="font-size:13px;color:${C.muted}">Je hebt 14 dagen bedenktijd na ontvangst. ${
+${address ? `<p style="margin-top:20px"><strong>${t.address}</strong><br>${address}</p>` : ""}
+${orderUrl ? button(orderUrl, t.viewOrder) : ""}
+<p style="font-size:13px;color:${C.muted}">${t.withdrawal} ${
       returnsUrl
-        ? `Hoe retourneren werkt, lees je op <a href="${escapeHtml(returnsUrl)}" style="color:${C.ink}">onze retourpagina</a>.`
-        : "Kijk voor retourneren op onze website."
+        ? `${t.returnsHow} <a href="${escapeHtml(returnsUrl)}" style="color:${C.ink}">${t.returnsPage}</a>.`
+        : t.returnsSite
     }</p>`,
-    { preheader: `We hebben je bestelling ${nr} ontvangen.`.replace("  ", " "), shopUrl: d.shop_url }
+    { preheader: oneSpace(t.orderPreheader(nr)), shopUrl: d.shop_url, lang: d.lang }
   )
 
   const text = [
-    greet(d.first_name).replace(/&#39;/g, "'"),
+    t.greet(d.first_name),
     "",
-    `Bedankt voor je bestelling bij ${BRAND}. We hebben je bestelling ${nr} en je betaling ontvangen.`,
+    t.orderThanks(BRAND, nr),
     "",
-    ...items.map((i) => `${i.quantity ?? 1}x ${i.title ?? ""} - ${formatMoney(i.total, cur)}`),
+    ...items.map((i) => `${i.quantity ?? 1}x ${i.title ?? ""} - ${money(i.total)}`),
     "",
-    `Subtotaal: ${formatMoney(d.item_total, cur)}`,
-    ...(discount > 0 ? [`Korting: -${formatMoney(discount, cur)}`] : []),
-    `Verzending: ${formatMoney(d.shipping_total, cur)}`,
-    `Totaal (incl. btw): ${formatMoney(d.total, cur)}`,
-    ...(orderUrl ? ["", `Bekijk je bestelling: ${orderUrl}`] : []),
+    `${t.subtotal}${t.colon} ${money(d.item_total)}`,
+    ...(discount > 0 ? [`${t.discount}${t.colon} -${money(discount)}`] : []),
+    `${t.shipping}${t.colon} ${money(d.shipping_total)}`,
+    `${t.total}${t.colon} ${money(d.total)}`,
+    ...(orderUrl ? ["", `${t.viewOrder}${t.colon} ${orderUrl}`] : []),
     "",
-    `Je hebt 14 dagen bedenktijd na ontvangst.${returnsUrl ? ` Retourneren: ${returnsUrl}` : ""}`,
+    `${t.withdrawal}${returnsUrl ? ` ${t.returns}${t.colon} ${returnsUrl}` : ""}`,
     "",
-    `Vragen? Beantwoord deze e-mail of mail naar ${SUPPORT_EMAIL}.`,
+    t.questions(SUPPORT_EMAIL),
   ].join("\n")
 
   return { subject, html, text }
 }
 
 export function shipmentCreatedMail(d: ShipmentMailData): MailContent {
+  const t = mailTexts(d.lang)
   const nr = d.display_id != null ? `#${d.display_id}` : ""
-  const subject = `Je bestelling ${nr} is onderweg`.replace("  ", " ").trim()
+  const subject = oneSpace(t.shipmentSubject(nr))
   const urls = (d.tracking_urls ?? []).map(safeUrl).filter((u): u is string => !!u)
   const codes = (d.tracking_numbers ?? []).filter(Boolean)
   const orderUrl = safeUrl(d.order_url)
   const html = layout(
     subject,
-    `<p>${greet(d.first_name)}</p>
-<p>Goed nieuws: je bestelling ${escapeHtml(nr)} is verzonden.</p>
-${codes.length ? `<p>Track &amp; trace: <strong>${codes.map(escapeHtml).join(", ")}</strong></p>` : ""}
-${urls[0] ? button(urls[0], "Volg je pakket") : ""}
-${orderUrl ? `<p><a href="${escapeHtml(orderUrl)}" style="color:${C.ink}">Bekijk je bestelling</a></p>` : ""}`,
-    { preheader: `Je bestelling ${nr} is verzonden.`.replace("  ", " "), shopUrl: d.shop_url }
+    `<p>${escapeHtml(t.greet(d.first_name))}</p>
+<p>${t.shipmentNews(escapeHtml(nr))}</p>
+${codes.length ? `<p>${escapeHtml(t.tracking)}${t.colon} <strong>${codes.map(escapeHtml).join(", ")}</strong></p>` : ""}
+${urls[0] ? button(urls[0], t.follow) : ""}
+${orderUrl ? `<p><a href="${escapeHtml(orderUrl)}" style="color:${C.ink}">${t.viewOrder}</a></p>` : ""}`,
+    { preheader: oneSpace(t.shipmentPreheader(nr)), shopUrl: d.shop_url, lang: d.lang }
   )
   const text = [
-    greet(d.first_name).replace(/&#39;/g, "'"),
+    t.greet(d.first_name),
     "",
-    `Goed nieuws: je bestelling ${nr} is verzonden.`,
-    ...(codes.length ? [`Track & trace: ${codes.join(", ")}`] : []),
-    ...(urls[0] ? [`Volg je pakket: ${urls[0]}`] : []),
+    t.shipmentNews(nr),
+    ...(codes.length ? [`${t.tracking}${t.colon} ${codes.join(", ")}`] : []),
+    ...(urls[0] ? [`${t.follow}${t.colon} ${urls[0]}`] : []),
     "",
-    `Vragen? Beantwoord deze e-mail of mail naar ${SUPPORT_EMAIL}.`,
+    t.questions(SUPPORT_EMAIL),
   ].join("\n")
   return { subject, html, text }
 }
@@ -203,22 +209,23 @@ ${orderUrl ? `<p><a href="${escapeHtml(orderUrl)}" style="color:${C.ink}">Bekijk
 export function passwordResetMail(d: PasswordResetMailData): MailContent {
   const url = safeUrl(d.reset_url)
   if (!url) throw new Error("passwordResetMail: ongeldige reset_url")
-  const subject = `Nieuw wachtwoord instellen voor ${BRAND}`
+  const t = mailTexts(d.lang)
+  const subject = t.resetSubject(BRAND)
   const html = layout(
     subject,
-    `<p>Hoi,</p>
-<p>Je hebt gevraagd om een nieuw wachtwoord voor je account bij ${BRAND}. Klik op de knop om een nieuw wachtwoord in te stellen. De link is beperkt geldig.</p>
-${button(url, "Nieuw wachtwoord instellen")}
-<p style="font-size:13px;color:${C.muted}">Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren; je wachtwoord blijft hetzelfde.</p>`,
-    { preheader: "Stel een nieuw wachtwoord in voor je account.", shopUrl: d.shop_url }
+    `<p>${t.greet()}</p>
+<p>${t.resetAsked(BRAND)} ${t.resetClick}</p>
+${button(url, t.resetButton)}
+<p style="font-size:13px;color:${C.muted}">${t.resetIgnore}; ${t.resetSame}.</p>`,
+    { preheader: t.resetPreheader, shopUrl: d.shop_url, lang: d.lang }
   )
   const text = [
-    "Hoi,",
+    t.greet(),
     "",
-    `Je hebt gevraagd om een nieuw wachtwoord voor je account bij ${BRAND}.`,
-    `Stel een nieuw wachtwoord in via: ${url}`,
+    t.resetAsked(BRAND),
+    `${t.resetVia}${t.colon} ${url}`,
     "",
-    "Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren.",
+    `${t.resetIgnore}.`,
   ].join("\n")
   return { subject, html, text }
 }
