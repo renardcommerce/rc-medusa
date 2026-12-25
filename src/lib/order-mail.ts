@@ -8,6 +8,7 @@
 // schrijfwijze: "items.*" in plaats van "*items" (dat geeft een ORM-fout).
 export const ORDER_MAIL_FIELDS = [
   "id",
+  "metadata",
   "display_id",
   "email",
   "currency_code",
