@@ -126,11 +126,12 @@ const en: MailTexts = {
 const de: MailTexts = {
   locale: "de-DE",
   countries: { nl: "Niederlande", be: "Belgien" },
+  // Na de aanhef met komma begint de zin in het Duits met een kleine letter.
   greet: (name) => (name ? `Guten Tag ${name},` : "Guten Tag,"),
   questions: (email) => `Fragen? Antworten Sie auf diese E-Mail oder schreiben Sie an ${email}.`,
   company: (brand, legal, kvk) => `${brand} ist der Handelsname von ${legal} · KvK (niederländisches Handelsregister) ${kvk}`,
   orderSubject: (nr) => `Vielen Dank für Ihre Bestellung ${nr}`,
-  orderThanks: (brand, nr) => `Vielen Dank für Ihre Bestellung bei ${brand}. Wir haben Ihre Bestellung ${nr} und Ihre Zahlung erhalten.`,
+  orderThanks: (brand, nr) => `vielen Dank für Ihre Bestellung bei ${brand}. Wir haben Ihre Bestellung ${nr} und Ihre Zahlung erhalten.`,
   orderPreheader: (nr) => `Wir haben Ihre Bestellung ${nr} erhalten.`,
   deliveryTime: (t) => `Die Lieferzeit beträgt ${t}.`,
   willNotify: "Sie erhalten eine E-Mail, sobald Ihr Paket unterwegs ist.",
@@ -147,7 +148,7 @@ const de: MailTexts = {
   returnsSite: "Informationen zu Rücksendungen finden Sie auf unserer Website.",
   returns: "Rücksendungen",
   shipmentSubject: (nr) => `Ihre Bestellung ${nr} ist unterwegs`,
-  shipmentNews: (nr) => `Gute Nachrichten: Ihre Bestellung ${nr} wurde versendet.`,
+  shipmentNews: (nr) => `gute Nachrichten: Ihre Bestellung ${nr} wurde versendet.`,
   shipmentPreheader: (nr) => `Ihre Bestellung ${nr} wurde versendet.`,
   tracking: "Sendungsverfolgung",
   follow: "Paket verfolgen",
