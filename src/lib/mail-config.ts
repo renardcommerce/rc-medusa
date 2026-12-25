@@ -12,12 +12,12 @@ export function countryPath(countryCode?: string | null) {
 }
 
 /**
- * Taal van een klant: de storefront zet het adres waarop de klant bestelde (`/fr`, `/en`) in `metadata.market`.
+ * Taal van een klant: de storefront zet het adres waarop de klant bestelde (`/fr`, `/en`, `/de`) in `metadata.market`.
  * Alles wat we niet kennen is Nederlands.
  */
 export const mailMarket = (metadata: unknown) => mailLang((metadata as { market?: unknown } | null | undefined)?.market)
 
-/** Eerste deel van het pad voor links: /fr of /en, anders het land (/nl, /be). */
+/** Eerste deel van het pad voor links: /fr, /en of /de, anders het land (/nl, /be). */
 export const marketPath = (metadata: unknown, countryCode?: string | null) => {
   const lang = mailMarket(metadata)
   return lang === "nl" ? countryPath(countryCode) : lang

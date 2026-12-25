@@ -22,14 +22,14 @@ const NEDERLANDS = /bestelling|Verzending|Subtotaal|Totaal \(|btw|bedenktijd|wer
 describe("klantmails in de taal van de klant", () => {
   it("elke taal heeft elke tekst", () => {
     const keys = Object.keys(mailTexts("nl")).sort()
-    for (const lang of ["fr", "en"]) expect(Object.keys(mailTexts(lang)).sort()).toEqual(keys)
+    for (const lang of ["fr", "en", "de"]) expect(Object.keys(mailTexts(lang)).sort()).toEqual(keys)
   })
 
   it("onbekende taal wordt Nederlands", () => {
-    for (const raw of [undefined, null, "", "de", "FR", 1, { a: 1 }]) expect(mailTexts(raw)).toBe(mailTexts("nl"))
+    for (const raw of [undefined, null, "", "es", "FR", 1, { a: 1 }]) expect(mailTexts(raw)).toBe(mailTexts("nl"))
   })
 
-  it.each(["fr", "en"] as const)("%s: geen Nederlandse woorden in de drie klantmails", (lang) => {
+  it.each(["fr", "en", "de"] as const)("%s: geen Nederlandse woorden in de drie klantmails", (lang) => {
     const mails = [
       orderPlacedMail({ ...order, lang }),
       orderPlacedMail({ lang }),
@@ -59,18 +59,27 @@ describe("klantmails in de taal van de klant", () => {
     expect(m.html).toContain("2 to 4 working days")
   })
 
+  it("Duits: bedragen, levertijd en land", () => {
+    const m = orderPlacedMail({ ...order, lang: "de" })
+    expect(m.subject).toBe("Vielen Dank für Ihre Bestellung #1001")
+    expect(m.text.replace(/\s/g, " ")).toContain("Gesamt (inkl. MwSt.): 49,35 €")
+    expect(m.html).toContain("Die Lieferzeit beträgt 2 bis 4 Werktage.")
+    expect(m.html).toContain("Belgien")
+  })
+
   it("levertijd in een onbekende vorm valt weg in plaats van Nederlands te blijven", () => {
     expect(deliveryTimeIn("morgen in huis", "fr")).toBeNull()
     expect(deliveryTimeIn("morgen in huis", "nl")).toBe("morgen in huis")
   })
 
   it("escapet klantinvoer in elke taal", () => {
-    for (const lang of ["nl", "fr", "en"] as const) expect(orderPlacedMail({ lang, first_name: "<b>x</b>" }).html).not.toContain("<b>x</b>")
+    for (const lang of ["nl", "fr", "en", "de"] as const) expect(orderPlacedMail({ lang, first_name: "<b>x</b>" }).html).not.toContain("<b>x</b>")
   })
 
-  it("links: /fr en /en uit de bestelling, anders het land", () => {
+  it("links: /fr, /en en /de uit de bestelling, anders het land", () => {
     expect(marketPath({ market: "fr" }, "be")).toBe("fr")
     expect(marketPath({ market: "en" }, "nl")).toBe("en")
+    expect(marketPath({ market: "de" }, "be")).toBe("de")
     expect(marketPath({ market: "be" }, "be")).toBe("be")
     expect(marketPath({ market: "../x" }, "be")).toBe("be")
     expect(marketPath(null, "nl")).toBe("nl")

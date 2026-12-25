@@ -1,6 +1,6 @@
 // Teksten van de klantmails per taal. Nederlands is de bron.
-// Frans met "vous", Engels Brits, dezelfde woorden als de webshop (rc-storefront src/lib/i18n/messages).
-export type MailLang = "nl" | "fr" | "en"
+// Frans met "vous", Duits met "Sie", Engels Brits, dezelfde woorden als de webshop (rc-storefront src/lib/i18n/messages).
+export type MailLang = "nl" | "fr" | "en" | "de"
 
 const NBSP = "\u00a0"
 
@@ -123,13 +123,53 @@ const en: MailTexts = {
   colon: ":",
 }
 
-const TEXTS: Record<MailLang, MailTexts> = { nl, fr, en }
+const de: MailTexts = {
+  locale: "de-DE",
+  countries: { nl: "Niederlande", be: "Belgien" },
+  // Na de aanhef met komma begint de zin in het Duits met een kleine letter.
+  greet: (name) => (name ? `Guten Tag ${name},` : "Guten Tag,"),
+  questions: (email) => `Fragen? Antworten Sie auf diese E-Mail oder schreiben Sie an ${email}.`,
+  company: (brand, legal, kvk) => `${brand} ist der Handelsname von ${legal} · KvK (niederländisches Handelsregister) ${kvk}`,
+  orderSubject: (nr) => `Vielen Dank für Ihre Bestellung ${nr}`,
+  orderThanks: (brand, nr) => `vielen Dank für Ihre Bestellung bei ${brand}. Wir haben Ihre Bestellung ${nr} und Ihre Zahlung erhalten.`,
+  orderPreheader: (nr) => `Wir haben Ihre Bestellung ${nr} erhalten.`,
+  deliveryTime: (t) => `Die Lieferzeit beträgt ${t}.`,
+  willNotify: "Sie erhalten eine E-Mail, sobald Ihr Paket unterwegs ist.",
+  subtotal: "Zwischensumme",
+  discount: "Rabatt",
+  shipping: "Versand",
+  total: "Gesamt (inkl. MwSt.)",
+  vat: "Davon MwSt.",
+  address: "Lieferadresse",
+  viewOrder: "Bestellung ansehen",
+  withdrawal: "Sie haben nach Erhalt 14 Tage Widerrufsfrist.",
+  returnsHow: "Wie eine Rücksendung funktioniert, lesen Sie auf",
+  returnsPage: "unserer Seite zu Rücksendungen",
+  returnsSite: "Informationen zu Rücksendungen finden Sie auf unserer Website.",
+  returns: "Rücksendungen",
+  shipmentSubject: (nr) => `Ihre Bestellung ${nr} ist unterwegs`,
+  shipmentNews: (nr) => `gute Nachrichten: Ihre Bestellung ${nr} wurde versendet.`,
+  shipmentPreheader: (nr) => `Ihre Bestellung ${nr} wurde versendet.`,
+  tracking: "Sendungsverfolgung",
+  follow: "Paket verfolgen",
+  resetSubject: (brand) => `Neues Passwort für ${brand} festlegen`,
+  resetAsked: (brand) => `Sie haben ein neues Passwort für Ihr Konto bei ${brand} angefordert.`,
+  resetClick: "Klicken Sie auf die Schaltfläche, um ein neues Passwort festzulegen. Der Link ist nur begrenzte Zeit gültig.",
+  resetButton: "Neues Passwort festlegen",
+  resetVia: "Legen Sie ein neues Passwort fest über",
+  resetIgnore: "Haben Sie das nicht angefordert? Dann können Sie diese E-Mail ignorieren",
+  resetSame: "Ihr Passwort bleibt unverändert",
+  resetPreheader: "Legen Sie ein neues Passwort für Ihr Konto fest.",
+  colon: ":",
+}
+
+const TEXTS: Record<MailLang, MailTexts> = { nl, fr, en, de }
 
 export const mailTexts = (lang: unknown): MailTexts => TEXTS[mailLang(lang)]
 
 /** Alleen talen die we kennen; al het andere is Nederlands. */
 export function mailLang(raw: unknown): MailLang {
-  return raw === "fr" || raw === "en" ? raw : "nl"
+  return raw === "fr" || raw === "en" || raw === "de" ? raw : "nl"
 }
 
 /** "2 tot 4 werkdagen" in de taal van de mail. Onbekende vorm: null, dan vervalt de zin. */
@@ -138,5 +178,6 @@ export function deliveryTimeIn(text: string | null | undefined, lang: unknown): 
   if (!text || l === "nl") return text || null
   const m = /^(\d+) tot (\d+) werkdagen$/.exec(text.trim())
   if (!m) return null
-  return l === "fr" ? `${m[1]} à ${m[2]} jours ouvrables` : `${m[1]} to ${m[2]} working days`
+  if (l === "fr") return `${m[1]} à ${m[2]} jours ouvrables`
+  return l === "de" ? `${m[1]} bis ${m[2]} Werktage` : `${m[1]} to ${m[2]} working days`
 }
