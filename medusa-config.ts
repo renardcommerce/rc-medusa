@@ -1,6 +1,7 @@
 import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { rcAdminPwa } from "./rc-admin-pwa"
 import { requiredSecret } from "./config-secrets"
+import { ADMIN_SESSION_MS } from "./src/lib/admin-sessie"
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
 // --- Betaling: Mollie --------------------------------------------------------
@@ -127,6 +128,25 @@ const channelDockModule =
     ? [{ resolve: './src/modules/channeldock' }]
     : []
 
+// --- Inloggen: wachtwoord, plus tweestapsverificatie (MFA) voor de admin ------
+// Ingebouwd in Medusa 2.25. Doet niets zolang AUTH_MFA_ENCRYPTION_KEY niet in Coolify
+// staat en niemand MFA in zijn profiel aanzet. De sleutel versleutelt de geheimen van de
+// authenticator-app: kwijt of gewijzigd = codes werken niet meer (herstelcodes wel).
+// Instellen, testen en terugdraaien: docs/ADMIN-MFA.md.
+const authModule = {
+  resolve: '@medusajs/medusa/auth',
+  options: {
+    mfa: {
+      encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
+      // MFA uitzetten vraagt een geldige code, niet alleen een open sessie.
+      disable_policy: 'challenge',
+      identity_max_failed_attempts: 5,
+      providers: [{ id: 'totp', options: { issuer: 'RC Choice admin' } }],
+    },
+    providers: [{ resolve: '@medusajs/medusa/auth-emailpass', id: 'emailpass' }],
+  },
+}
+
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
@@ -140,10 +160,14 @@ module.exports = defineConfig({
       authCors: process.env.AUTH_CORS || 'http://localhost:9000',
       jwtSecret: requiredSecret("JWT_SECRET"),
       cookieSecret: requiredSecret("COOKIE_SECRET"),
-    }
+    },
+    // Sessie van de admin (de shop gebruikt geen sessies). Medusa zet zelf al HttpOnly en
+    // in productie Secure. Strict: de cookie gaat nooit mee vanaf een andere site.
+    sessionOptions: { ttl: ADMIN_SESSION_MS },
+    cookieOptions: { sameSite: "strict" },
   },
   admin: {
     vite: () => ({ plugins: [rcAdminPwa()] }),
   },
-  modules: [...redisModules, ...paymentModule, ...notificationModule, ...channelDockModule],
+  modules: [authModule, ...redisModules, ...paymentModule, ...notificationModule, ...channelDockModule],
 })
